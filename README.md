@@ -11,7 +11,7 @@
 [![Runtime](https://img.shields.io/badge/.NET-10%20Desktop-512BD4?style=flat-square)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-[دانلود نسخه 0.1.0](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
+[دانلود نسخه 0.1.0](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [حریم خصوصی](PRIVACY.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
 
 </div>
 
@@ -92,7 +92,8 @@ beshkan/
 ├── build.bat                 اسکریپت ساخت خودکار Release و نصاب
 ├── LICENSE                   مجوز MIT
 ├── CONTRIBUTING.md           راهنمای مشارکت
-├── SECURITY.md               سیاست امنیت و حریم خصوصی
+├── PRIVACY.md                سیاست حریم خصوصی
+├── SECURITY.md               سیاست امنیت و گزارش آسیب‌پذیری
 └── README.md                 مستندات فارسی پروژه
 ```
 
