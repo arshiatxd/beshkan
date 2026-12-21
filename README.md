@@ -1,0 +1,98 @@
+<div align="center" dir="rtl">
+
+<img src="assets/app_logo.png" alt="لوگوی بشکن" width="128" />
+
+# بشکن | Beshkan
+
+**کلاینت سبک، متن‌باز و بدون فیلترشکن برای عبور همزمان دیسکورد، بازی‌ها، شبکه‌های اجتماعی و APIها در ایران**
+
+[![Version](https://img.shields.io/badge/version-0.1.0-0054E3?style=flat-square)](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0)
+[![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue?style=flat-square)](https://github.com/arshiatxd/beshkan)
+[![Runtime](https://img.shields.io/badge/.NET-10%20Desktop-512BD4?style=flat-square)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+[![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
+
+[دانلود نسخه 0.1.0](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
+
+</div>
+
+---
+
+<div dir="rtl">
+
+## معرفی
+
+**بشکن (Beshkan)** یک ابزار دسکتاپ ویندوزی مبتنی بر **`.NET 10`** است که بدون نیاز به VPN خارجی یا تغییر DNS سیستم‌عامل، ترافیک انتخابی شما (دیسکورد، بازی‌ها، شبکه‌های اجتماعی و سرویس‌های AI/API) را از محدودیت‌های شبکه عبور می‌دهد. سایر ترافیک اینترنت شما کاملاً **مستقیم و بدون کاهش سرعت** باقی می‌ماند.
+
+بشکن بر پایه تجربیات و ارتقاهای فنی **Discord Shield** ساخته و برای استفاده همزمان روی چندین سرویس و اپراتور مختلف ایران گسترش داده شده است.
+
+## ویژگی‌های کلیدی (نسخه 0.1.0)
+
+- **انتخاب همزمان واقعی (Multi-Selection):** اتصال همزمان به **Discord** + **چندین بازی/لانچر** + **چندین شبکه اجتماعی و API** با قابلیت جستجو، انتخاب همه و لغو همه در صفحه اصلی و تب‌های مجزا.
+- **۱۰ استراتژی هوشمند ویژه اپراتورهای ایران:** شامل استراتژی‌های اختصاصی **Shatel / TCI** (با SNI ابرآروان و رفع افت `-L 1`)، **MCI / Irancell / Rightel**، **Domestic SNI**، **Native Split**، حالت **پروکسی خالص (بدون درایور)**، **Adaptive Disorder**، **Direct Safe Mode** و **Adaptive ISP DNS**.
+- **استقلال کامل از DNS کارت شبکه:** تشخیص خودکار DNS مسموم اپراتور و هدایت موقت روی پورت‌های غیر ۵۳ (`208.67.220.220:443`، `208.67.222.222:443`، `77.88.8.8:1253`، `77.88.8.1:1253`، `208.67.222.222:5353`، `94.140.14.14:5353`) همراه با ۸ سرور DoH بدون دستکاری تنظیمات ویندوز.
+- **پشتیبانی از Discord Phoenix و محافظت صوتی UDP:** پشتیبانی کامل از پوشه‌های `phoenix-*` و `app-*` در نسخه‌های Stable، PTB، Canary و Development به‌همراه سرویس `UdpDesyncService` (STUN / DTLS / Voice Discovery).
+- **مسدودسازی IPهای جعلی و رله چندمسیره:** رد خودکار IPهای مسدودکننده اپراتورها (`10.10.34.34-36`، `195.175.254.2/3`، `2a01:358:4014:a00::3`)، failover خودکار بین چند IP سالم، و PAC بدون تنزل به SOCKS4 (`PROXY; SOCKS5; DIRECT`).
+- **افزودن بسیار ساده برنامه و بازی دلخواه:**
+  - Drag & Drop فایل `.exe`، میانبر `.lnk`/`.url` یا **پوشه کامل** برنامه.
+  - انتخاب از برنامه‌های در حال اجرا با نشانگر **«• آنلاین»** برای برنامه‌های دارای ارتباط شبکه فعال.
+  - تشخیص هوشمند با تایپ **نام برنامه یا لینک سایت** (مثلاً `chatgpt` یا `https://api.example.com`).
+  - تحلیل خودکار SDKها (`Steamworks`, `EOS`, `EasyAntiCheat`, `BattlEye`, `PlayFab`, `Photon`, `Vivox`, `GOG`) و فایل‌های پیکربندی (`.json`, `.ini`, `.cfg`, `.yaml`, `.toml`, `.env` و پوشه `resources` برنامه‌های Electron).
+- **بدون Telemetry و بدون Bloatware:** تمام پردازش‌ها محلی است و هنگام نصب، انتخاب‌ها و تنظیمات کاملاً خالی و تمیز آغاز می‌شوند.
+- **طراحی کلاسیک XP و راست‌به‌چپ فارسی:** پشتیبانی از تم روشن، تاریک، سفارشی با چرخه رنگ RGB و تغییر رنگ دست بشکن به‌همراه Tray Icon و انیمیشن/صدای بشکن.
+
+## سرویس‌ها، بازی‌ها و APIهای آماده
+
+### شبکه‌های اجتماعی و APIها (۱۹ پروفایل آماده)
+- **پیام‌رسان و شبکه اجتماعی:** `Telegram` (وب، DCها و تنظیم سریع پروکسی دسکتاپ روی `1080`)، `WhatsApp`، `Instagram`، `X / Twitter`، `Threads`، `Reddit`، `Facebook / Messenger`، `Pinterest`، `TikTok`، `TeamSpeak`
+- **رسانه و استریم:** `YouTube`، `Spotify` (پخش + تمام CDNهای کاور آلبوم و هنرمند)، `Twitch`، `Kick`، `SoundCloud`
+- **هوش مصنوعی و ابزارهای برنامه‌نویسی (API):** `ChatGPT / OpenAI`، `Google Gemini / AI Studio`، `Claude / Anthropic`، `GitHub / Copilot / Dev APIs` (شامل `Cursor`، `Hugging Face`، `Docker Hub`، `npm` و `PyPI`)
+
+### بازی‌ها و لانچرها (۲۷ پروفایل آماده)
+`Steam`، `Counter-Strike 2`، `Dota 2`، `Valorant / Riot Vanguard`، `League of Legends`، `Epic Games / Fortnite`، `Rocket League`، `PUBG: BATTLEGROUNDS`، `Battle.net / Call of Duty`، `Overwatch 2`، `EA App / Apex Legends`، `Minecraft`، `CurseForge / Modrinth`، `Roblox`، `Ubisoft Connect`، `Rainbow Six Siege`، `Rockstar Games Launcher / GTA V`، `FiveM / RedM`، `Genshin Impact / HoYoverse`، `Honkai: Star Rail`، `Wuthering Waves`، `Warframe`، `Dead by Daylight`، `Path of Exile 1 & 2`، `FACEIT`، `GOG Galaxy`، `Xbox / Game Pass PC`
+
+## پیش‌نیازها و نصب
+
+1. [Microsoft .NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) را نصب کنید.
+2. فایل **`BeshkanSetup.exe`** را از بخش [Releases](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) دانلود و اجرا کنید.
+3. برای عملکرد کامل فیلتر بسته‌ها (WinDivert)، برنامه را با دسترسی **Administrator** اجرا نمایید (حالت پروکسی خالص حتی بدون درایور نیز فعال است).
+
+### اطلاعات فایل نصاب نسخه `0.1.0`
+- **نام فایل:** `BeshkanSetup.exe`
+- **حجم:** `3,433,193` بایت (~3.27 MB)
+- **SHA-256:** `6761E272CCC96363D4388AFAC8BED25310E7E194F1059FD826B83A41279C80C6`
+
+## ساخت از سورس (Build from Source)
+
+```bat
+git clone https://github.com/arshiatxd/beshkan.git
+cd beshkan
+build.bat
+```
+
+یا با خط فرمان `.NET`:
+
+```powershell
+dotnet build src\Beshkan.csproj -c Release --no-incremental
+```
+
+## ساختار پوشه پروژه
+
+```text
+beshkan/
+├── assets/                   لوگوی برنامه
+├── docs/                     راهنمای اپراتورها و افزودن برنامه دلخواه
+├── .github/                  قالب‌های Issue و Workflow بیلد
+├── releases/                 محل خروجی نصاب BeshkanSetup.exe
+├── src/                      سورس کامل کلاینت WPF (.NET 10)
+├── build.bat                 اسکریپت ساخت خودکار Release و نصاب
+├── LICENSE                   مجوز MIT
+├── CONTRIBUTING.md           راهنمای مشارکت
+├── SECURITY.md               سیاست امنیت و حریم خصوصی
+└── README.md                 مستندات فارسی پروژه
+```
+
+## مجوز و سازنده
+
+توسعه‌یافته با ❤️ توسط **[arshiatxd](https://github.com/arshiatxd)** تحت مجوز [MIT](LICENSE).
+
+</div>

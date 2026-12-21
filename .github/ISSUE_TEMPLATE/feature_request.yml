@@ -1,0 +1,19 @@
+name: پیشنهاد قابلیت یا سرویس جدید
+description: درخواست افزودن بازی، اپلیکیشن، API یا قابلیت جدید به بشکن
+title: "[پیشنهاد]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: app_name
+    attributes:
+      label: نام بازی / برنامه / API
+      placeholder: "مثال: Valorant یا Notion یا OpenAI API"
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: توضیحات تکمیلی
+      description: لینک رسمی سرویس یا توضیح کوتاه درباره قابلیت پیشنهادی
+    validations:
+      required: true

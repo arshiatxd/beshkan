@@ -1,0 +1,45 @@
+name: گزارش باگ / مشکل اتصال
+description: گزارش اختلال اتصال روی اپراتور، بازی، شبکه اجتماعی یا API خاص
+title: "[باگ]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        لطفاً اطلاعات زیر را کامل پر کنید تا مشکل سریع‌تر بررسی و برطرف شود.
+  - type: input
+    id: version
+    attributes:
+      label: نسخه بشکن
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: isp
+    attributes:
+      label: اپراتور اینترنت
+      options:
+        - شاتل (Shatel)
+        - مخابرات (TCI)
+        - همراه اول (MCI)
+        - ایرانسل (Irancell)
+        - رایتل (Rightel)
+        - آسیاتک (Asiatech)
+        - پارس‌آنلاین (ParsOnline)
+        - سایر
+    validations:
+      required: true
+  - type: input
+    id: targets
+    attributes:
+      label: سرویس / بازی / برنامه انتخاب‌شده
+      placeholder: "مثال: Discord + Spotify + Telegram"
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: شرح مشکل و استراتژی استفاده‌شده
+      description: توضیح دهید چه اتفاقی می‌افتد و کدام استراتژی روی صفحه نمایش داده شده است.
+    validations:
+      required: true

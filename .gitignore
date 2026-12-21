@@ -1,0 +1,15 @@
+bin/
+obj/
+src/bin/
+src/obj/
+*.user
+*.suo
+*.pdb
+*.log
+*.tmp
+src/Core/active-list.txt
+releases/*.exe
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
