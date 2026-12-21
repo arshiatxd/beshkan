@@ -369,6 +369,10 @@ public partial class MainWindow : Window
         SoundEnabledCheckBox.IsChecked = _settings.SoundEnabled;
         DiscordToggle.IsChecked = _settings.DiscordEnabled;
 
+        SyncLanguageAndFontControls();
+        ApplyFontScale();
+        ApplyLanguage(refreshLists: false);
+
         if (ThemePalette.TryParseHex(_settings.HandSkinHex, out var skinColor))
         {
             HandControl.SkinColor = skinColor;
@@ -700,7 +704,12 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (GameEditModal.Visibility == Visibility.Visible)
+        if (UpdateModal.Visibility == Visibility.Visible)
+        {
+            UpdateLaterBtn_Click(sender, new RoutedEventArgs());
+            e.Handled = true;
+        }
+        else if (GameEditModal.Visibility == Visibility.Visible)
         {
             GameEditModal.Visibility = Visibility.Collapsed;
             e.Handled = true;
@@ -885,26 +894,26 @@ public partial class MainWindow : Window
 
             Grid.SetRow(GameSearchContainer, 0);
             Grid.SetColumn(GameSearchContainer, 0);
-            Grid.SetColumnSpan(GameSearchContainer, 1);
-            GameSearchContainer.HorizontalAlignment = HorizontalAlignment.Left;
-            GameSearchContainer.Width = 210;
-            GameSearchContainer.Margin = new Thickness(0, 0, 8, 0);
+            Grid.SetColumnSpan(GameSearchContainer, 2);
+            GameSearchContainer.HorizontalAlignment = HorizontalAlignment.Stretch;
+            GameSearchContainer.Width = double.NaN;
+            GameSearchContainer.Margin = new Thickness(0, 0, 0, 6);
 
-            Grid.SetRow(GameScanActionsPanel, 0);
-            Grid.SetColumn(GameScanActionsPanel, 1);
-            Grid.SetColumnSpan(GameScanActionsPanel, 1);
+            Grid.SetRow(GameScanActionsPanel, 1);
+            Grid.SetColumn(GameScanActionsPanel, 0);
+            Grid.SetColumnSpan(GameScanActionsPanel, 2);
             GameScanActionsPanel.HorizontalAlignment = HorizontalAlignment.Right;
 
             Grid.SetRow(SocialSearchContainer, 0);
             Grid.SetColumn(SocialSearchContainer, 0);
-            Grid.SetColumnSpan(SocialSearchContainer, 1);
-            SocialSearchContainer.HorizontalAlignment = HorizontalAlignment.Left;
-            SocialSearchContainer.Width = 210;
-            SocialSearchContainer.Margin = new Thickness(0, 0, 8, 0);
+            Grid.SetColumnSpan(SocialSearchContainer, 2);
+            SocialSearchContainer.HorizontalAlignment = HorizontalAlignment.Stretch;
+            SocialSearchContainer.Width = double.NaN;
+            SocialSearchContainer.Margin = new Thickness(0, 0, 0, 6);
 
-            Grid.SetRow(SocialScanActionsPanel, 0);
-            Grid.SetColumn(SocialScanActionsPanel, 1);
-            Grid.SetColumnSpan(SocialScanActionsPanel, 1);
+            Grid.SetRow(SocialScanActionsPanel, 1);
+            Grid.SetColumn(SocialScanActionsPanel, 0);
+            Grid.SetColumnSpan(SocialScanActionsPanel, 2);
             SocialScanActionsPanel.HorizontalAlignment = HorizontalAlignment.Right;
         }
     }
@@ -958,6 +967,10 @@ public partial class MainWindow : Window
         if (e.OriginalSource == GameEditModal)
         {
             GameEditModal.Visibility = Visibility.Collapsed;
+        }
+        else if (e.OriginalSource == UpdateModal && !_updateDownloading)
+        {
+            HideUpdate();
         }
         else if (e.OriginalSource == PrivacyModal)
         {
@@ -1066,13 +1079,17 @@ public partial class MainWindow : Window
         var selected = GetSelectedGames();
         if (selected.Count == 0)
         {
-            GameScanStatusText.Text = "فایل یا میانبر بازی (.exe / .lnk / .url) را اینجا بکشید یا چند بازی را همزمان روشن کنید.";
+            GameScanStatusText.Text = T(
+                "فایل یا میانبر بازی (.exe / .lnk / .url) را اینجا بکشید یا چند بازی را همزمان روشن کنید.",
+                "Drag & drop a game (.exe / .lnk / .url) here or toggle multiple games on.");
         }
         else
         {
             string names = string.Join(", ", selected.Take(5).Select(g => g.Name));
-            string extra = selected.Count > 5 ? $" و {selected.Count - 5} مورد دیگر" : string.Empty;
-            GameScanStatusText.Text = $"{selected.Count} بازی برای اتصال همزمان انتخاب شده است: \u2066{names}\u2069{extra}";
+            string extra = selected.Count > 5 ? (IsEnglish ? $" and {selected.Count - 5} more" : $" و {selected.Count - 5} مورد دیگر") : string.Empty;
+            GameScanStatusText.Text = IsEnglish
+                ? $"{selected.Count} game(s) selected for simultaneous bypass: {names}{extra}"
+                : $"{selected.Count} بازی برای اتصال همزمان انتخاب شده است: \u2066{names}\u2069{extra}";
         }
     }
 
@@ -1286,13 +1303,17 @@ public partial class MainWindow : Window
 
         if (selected.Count == 0)
         {
-            SocialScanStatusText.Text = "هیچ شبکه اجتماعی انتخاب نشده است. کلید هر برنامه را روشن کنید تا همزمان به همه متصل شوید.";
+            SocialScanStatusText.Text = T(
+                "هیچ شبکه اجتماعی انتخاب نشده است. کلید هر برنامه را روشن کنید تا همزمان به همه متصل شوید.",
+                "No social apps or APIs selected. Toggle items on to bypass them simultaneously.");
         }
         else
         {
             string names = string.Join(", ", selected.Take(5).Select(s => s.Name));
-            string extra = selected.Count > 5 ? $" و {selected.Count - 5} مورد دیگر" : string.Empty;
-            SocialScanStatusText.Text = $"{selected.Count} برنامه برای اتصال همزمان انتخاب شده است: \u2066{names}\u2069{extra}";
+            string extra = selected.Count > 5 ? (IsEnglish ? $" and {selected.Count - 5} more" : $" و {selected.Count - 5} مورد دیگر") : string.Empty;
+            SocialScanStatusText.Text = IsEnglish
+                ? $"{selected.Count} app(s)/API(s) selected for simultaneous bypass: {names}{extra}"
+                : $"{selected.Count} برنامه برای اتصال همزمان انتخاب شده است: \u2066{names}\u2069{extra}";
         }
     }
 
@@ -2372,11 +2393,11 @@ public partial class MainWindow : Window
     {
         _connectedWarningDetail = null;
         HandControl.HandState = HandSnapState.Idle;
-        StatusHeadlineText.Text = "آماده اتصال";
-        StatusSubLabel.Text = "ترافیک بدون فیلترشکن است";
+        StatusHeadlineText.Text = T("آماده اتصال", "Ready to connect");
+        StatusSubLabel.Text = T("ترافیک بدون فیلترشکن است", "Traffic is direct (no VPN)");
         PingBadgeText.Text = "-- ms";
-        ApplyStrategyBadge("پیشنهادی:", BypassCatalog.IranStrategies[0].Name);
-        ApplyStatusIndicators("آماده اتصال", "StatusWarnBrush");
+        ApplyStrategyBadge(T("پیشنهادی:", "Suggested:"), BypassCatalog.IranStrategies[0].Name);
+        ApplyStatusIndicators(T("آماده اتصال", "Ready"), "StatusWarnBrush");
         DiscordToggle.IsEnabled = true;
         GameSelectorBtn.IsEnabled = true;
         SocialSelectorBtn.IsEnabled = true;

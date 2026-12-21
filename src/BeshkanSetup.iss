@@ -28,6 +28,8 @@ UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
+CloseApplicationsFilter=Beshkan.exe,BeshkanEngine.exe,ciadpi.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -50,7 +52,7 @@ Source: "bin\Release\net10.0-windows\Core\WinDivert.dll"; DestDir: "{app}\Core";
 Source: "bin\Release\net10.0-windows\Core\WinDivert64.sys"; DestDir: "{app}\Core"; Flags: ignoreversion
 
 [InstallDelete]
-Type: files; Name: "{localappdata}\Beshkan\*.json"
+Type: files; Name: "{localappdata}\Beshkan\*.json"; Check: not WizardSilent
 Type: files; Name: "{app}\Core\active-list.txt"
 
 [UninstallDelete]
@@ -64,3 +66,4 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent shellexec
+Filename: "{app}\{#MyAppExeName}"; Flags: nowait; Check: WizardSilent

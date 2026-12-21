@@ -19,6 +19,7 @@
     <Description>Iran-Focused Discord and Game DPI Bypass Client</Description>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
+    <DefaultItemExcludes>$(DefaultItemExcludes);github\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

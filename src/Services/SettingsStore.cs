@@ -97,6 +97,16 @@ public static class SettingsStore
             s.HandSkinHex = defaultSettings.HandSkinHex;
         }
 
+        s.Language = string.Equals(s.Language?.Trim(), "en", StringComparison.OrdinalIgnoreCase) ? "en" : "fa";
+        if (double.IsNaN(s.FontScale) || double.IsInfinity(s.FontScale) || s.FontScale <= 0)
+        {
+            s.FontScale = 1.0;
+        }
+        else
+        {
+            s.FontScale = Math.Clamp(s.FontScale, 0.85, 1.25);
+        }
+
         s.SelectedGameId ??= string.Empty;
 
         if (s.SelectedGameIds == null)

@@ -98,6 +98,8 @@ public partial class MainWindow : Window
             SystemUtilities.CleanupLegacyArtifacts();
             SystemUtilities.DisablePacProxy();
         });
+
+        _ = CheckForUpdatesAsync(manual: false);
     }
 
     private List<GameEntry> GetSelectedGames()
@@ -132,20 +134,20 @@ public partial class MainWindow : Window
         var active = GetSelectedGames();
         if (active.Count == 0)
         {
-            GameSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            GameSelectorLabel.Text = "بازی‌ها: بدون انتخاب";
+            GameSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            GameSelectorLabel.Text = T("بازی‌ها: بدون انتخاب", "Games: None selected");
         }
         else if (active.Count == 1)
         {
-            GameSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            GameSelectorLabel.Text = $"بازی: \u2066{active[0].Name}\u2069";
+            GameSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            GameSelectorLabel.Text = IsEnglish ? $"Game: {active[0].Name}" : $"بازی: \u2066{active[0].Name}\u2069";
         }
         else
         {
             string preview = string.Join(", ", active.Take(2).Select(g => g.Name));
             string extra = active.Count > 2 ? $" +{active.Count - 2}" : string.Empty;
-            GameSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            GameSelectorLabel.Text = $"بازی‌ها ({active.Count}): \u2066{preview}{extra}\u2069";
+            GameSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            GameSelectorLabel.Text = IsEnglish ? $"Games ({active.Count}): {preview}{extra}" : $"بازی‌ها ({active.Count}): \u2066{preview}{extra}\u2069";
         }
 
         UpdateGameStatusBanner();
@@ -202,20 +204,20 @@ public partial class MainWindow : Window
         var active = GetSelectedSocialApps();
         if (active.Count == 0)
         {
-            SocialSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            SocialSelectorLabel.Text = "شبکه‌های اجتماعی و API: بدون انتخاب";
+            SocialSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            SocialSelectorLabel.Text = T("شبکه‌های اجتماعی و API: بدون انتخاب", "Social & API: None selected");
         }
         else if (active.Count == 1)
         {
-            SocialSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            SocialSelectorLabel.Text = $"اجتماعی / API: \u2066{active[0].Name}\u2069";
+            SocialSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            SocialSelectorLabel.Text = IsEnglish ? $"Social/API: {active[0].Name}" : $"اجتماعی / API: \u2066{active[0].Name}\u2069";
         }
         else
         {
             string preview = string.Join(", ", active.Take(2).Select(a => a.Name));
             string extra = active.Count > 2 ? $" +{active.Count - 2}" : string.Empty;
-            SocialSelectorLabel.FlowDirection = FlowDirection.RightToLeft;
-            SocialSelectorLabel.Text = $"اجتماعی / API ({active.Count}): \u2066{preview}{extra}\u2069";
+            SocialSelectorLabel.FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
+            SocialSelectorLabel.Text = IsEnglish ? $"Social/API ({active.Count}): {preview}{extra}" : $"اجتماعی / API ({active.Count}): \u2066{preview}{extra}\u2069";
         }
 
         UpdateSocialStatusBanner();
@@ -1249,6 +1251,7 @@ public partial class MainWindow : Window
         SystemUtilities.DisablePacProxy();
         SystemUtilities.CleanupDiscordBridge();
 
+        DisposeUpdater();
         _verifier.Dispose();
         _soundPlayer.Dispose();
         _udpDesync.Dispose();

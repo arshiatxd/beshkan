@@ -9,6 +9,7 @@ src/obj/
 *.tmp
 src/Core/active-list.txt
 releases/*.exe
+releases/*.zip
 .vs/
 .vscode/
 Thumbs.db

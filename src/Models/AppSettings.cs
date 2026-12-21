@@ -19,6 +19,8 @@ public sealed class AppSettings
     public bool MinimizeToTray { get; set; } = true;
     public bool SoundEnabled { get; set; } = true;
     public bool DiscordEnabled { get; set; } = true;
+    public string Language { get; set; } = "fa";
+    public double FontScale { get; set; } = 1.0;
     public string SelectedGameId { get; set; } = string.Empty;
     public List<string> SelectedGameIds { get; set; } = new();
     public List<string> SelectedSocialIds { get; set; } = new();
