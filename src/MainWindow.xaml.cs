@@ -36,6 +36,7 @@ public partial class MainWindow : Window
     private string? _connectedWarningDetail;
     private Process? _proxyProcess;
     private Process? _tunnelProcess;
+    private System.Net.IPEndPoint? _dnsRedirectEndpoint;
 
     private sealed record TargetVerificationSummary(
         bool AllPassed,
@@ -337,17 +338,28 @@ public partial class MainWindow : Window
             }
 
             var sysDnsProbeTask = _dnsService.ProbeSystemDnsAsync("discord.com", token);
+            var mediaDnsProbeTask = _settings.DiscordEnabled
+                ? _dnsService.ProbeSystemDnsAsync("latency.discord.media", token)
+                : null;
             var yandexProbeTask = CleanDnsService.ProbeUdpDnsServerAsync("77.88.8.8", 1253, token);
             var openDnsProbeTask = CleanDnsService.ProbeUdpDnsServerAsync("208.67.222.222", 5353, token);
-            await Task.WhenAll(sysDnsProbeTask, yandexProbeTask, openDnsProbeTask);
+            var probeTasks = new List<Task>(4) { sysDnsProbeTask, yandexProbeTask, openDnsProbeTask };
+            if (mediaDnsProbeTask != null)
+            {
+                probeTasks.Add(mediaDnsProbeTask);
+            }
+            await Task.WhenAll(probeTasks);
             bool sysDnsClean = sysDnsProbeTask.Result.IsClean;
+            bool mediaDnsClean = mediaDnsProbeTask == null || mediaDnsProbeTask.Result.IsClean;
+            bool dnsAllClean = sysDnsClean && mediaDnsClean;
             bool yandex1253Ok = yandexProbeTask.Result;
             bool openDns5353Ok = openDnsProbeTask.Result;
             System.Net.IPEndPoint? detectedDnsRedirect = null;
-            if (!sysDnsClean)
+            if (!dnsAllClean)
             {
                 detectedDnsRedirect = await _dnsService.ProbeWorkingDnsRedirectAsync("discord.com", token);
             }
+            _dnsRedirectEndpoint = detectedDnsRedirect;
 
             bool verified = false;
             long latency = 0;
@@ -473,7 +485,8 @@ public partial class MainWindow : Window
                     AttachTunnelDriverExitWatcher(_tunnelProcess!);
                 }
 
-                _udpDesync.Start(_coreDir);
+                bool engineHandlesDns = _dnsRedirectEndpoint != null && connectedEngineEnabled && IsEngineAlive(_tunnelProcess);
+                _udpDesync.Start(_coreDir, engineHandlesDns ? null : _dnsRedirectEndpoint);
 
                 if (_settings.DiscordEnabled)
                 {
@@ -711,6 +724,7 @@ public partial class MainWindow : Window
         });
 
         _isConnected = false;
+        _dnsRedirectEndpoint = null;
         SetUiIdleState();
     }
 
@@ -838,6 +852,10 @@ public partial class MainWindow : Window
                 {
                     var exited = Interlocked.CompareExchange(ref _tunnelProcess, null, process);
                     exited?.Dispose();
+                    if (_dnsRedirectEndpoint != null && _udpDesync.IsActive && !_udpDesync.DnsRedirectActive)
+                    {
+                        _udpDesync.EnableDnsRedirect(_dnsRedirectEndpoint);
+                    }
                 }
             });
         }
@@ -1100,7 +1118,7 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.1.0",
+            Text = "Beshkan v0.1.1",
             Icon = LoadTrayIcon(),
             Visible = true
         };

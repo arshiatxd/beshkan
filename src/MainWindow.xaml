@@ -109,7 +109,7 @@
                                 <TextBlock x:Name="SidebarStatusLabel" Text="آماده اتصال" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <Ellipse x:Name="SidebarStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock Text="v0.1.0" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <TextBlock Text="v0.1.1" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
@@ -635,7 +635,7 @@
                                     <TextBlock x:Name="DrawerStatusLabel" Text="آماده اتصال" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <Ellipse x:Name="DrawerStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                                 </StackPanel>
-                                <TextBlock Text="v0.1.0" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock Text="v0.1.1" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Grid>

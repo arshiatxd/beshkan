@@ -6,12 +6,12 @@
 
 **کلاینت سبک، متن‌باز و بدون فیلترشکن برای عبور همزمان دیسکورد، بازی‌ها، شبکه‌های اجتماعی و APIها در ایران**
 
-[![Version](https://img.shields.io/badge/version-0.1.0-0054E3?style=flat-square)](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0)
+[![Version](https://img.shields.io/badge/version-0.1.1-0054E3?style=flat-square)](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.1)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64-blue?style=flat-square)](https://github.com/arshiatxd/beshkan)
 [![Runtime](https://img.shields.io/badge/.NET-10%20Desktop-512BD4?style=flat-square)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-[دانلود نسخه 0.1.0](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [حریم خصوصی](PRIVACY.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
+[دانلود نسخه 0.1.1](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.1) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [حریم خصوصی](PRIVACY.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
 
 </div>
 
@@ -25,12 +25,12 @@
 
 بشکن بر پایه تجربیات و ارتقاهای فنی **Discord Shield** ساخته و برای استفاده همزمان روی چندین سرویس و اپراتور مختلف ایران گسترش داده شده است.
 
-## ویژگی‌های کلیدی (نسخه 0.1.0)
+## ویژگی‌های کلیدی (نسخه 0.1.1)
 
 - **انتخاب همزمان واقعی (Multi-Selection):** اتصال همزمان به **Discord** + **چندین بازی/لانچر** + **چندین شبکه اجتماعی و API** با قابلیت جستجو، انتخاب همه و لغو همه در صفحه اصلی و تب‌های مجزا.
 - **۱۰ استراتژی هوشمند ویژه اپراتورهای ایران:** شامل استراتژی‌های اختصاصی **Shatel / TCI** (با SNI ابرآروان و رفع افت `-L 1`)، **MCI / Irancell / Rightel**، **Domestic SNI**، **Native Split**، حالت **پروکسی خالص (بدون درایور)**، **Adaptive Disorder**، **Direct Safe Mode** و **Adaptive ISP DNS**.
 - **استقلال کامل از DNS کارت شبکه:** تشخیص خودکار DNS مسموم اپراتور و هدایت موقت روی پورت‌های غیر ۵۳ (`208.67.220.220:443`، `208.67.222.222:443`، `77.88.8.8:1253`، `77.88.8.1:1253`، `208.67.222.222:5353`، `94.140.14.14:5353`) همراه با ۸ سرور DoH بدون دستکاری تنظیمات ویندوز.
-- **پشتیبانی از Discord Phoenix و محافظت صوتی UDP:** پشتیبانی کامل از پوشه‌های `phoenix-*` و `app-*` در نسخه‌های Stable، PTB، Canary و Development به‌همراه سرویس `UdpDesyncService` (STUN / DTLS / Voice Discovery).
+- **پشتیبانی از Discord Phoenix و محافظت صوتی UDP:** پشتیبانی کامل از پوشه‌های `phoenix-*` و `app-*` در نسخه‌های Stable، PTB، Canary و Development به‌همراه `UdpDesyncService` (IPv4 + IPv6، پورت `3479`، STUN/DTLS/Discovery با TTL متغیر و ریدایرکت DNS لایه صوتی).
 - **مسدودسازی IPهای جعلی و رله چندمسیره:** رد خودکار IPهای مسدودکننده اپراتورها (`10.10.34.34-36`، `195.175.254.2/3`، `2a01:358:4014:a00::3`)، failover خودکار بین چند IP سالم، و PAC بدون تنزل به SOCKS4 (`PROXY; SOCKS5; DIRECT`).
 - **افزودن بسیار ساده برنامه و بازی دلخواه:**
   - Drag & Drop فایل `.exe`، میانبر `.lnk`/`.url` یا **پوشه کامل** برنامه.
@@ -55,16 +55,16 @@
 ## پیش‌نیازها و نصب
 
 1. [Microsoft .NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) را نصب کنید.
-2. فایل **`BeshkanSetup.exe`** را از بخش [Releases](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.0) دانلود و اجرا کنید.
+2. فایل **`BeshkanSetup.exe`** را از بخش [Releases](https://github.com/arshiatxd/beshkan/releases/tag/v0.1.1) دانلود و اجرا کنید.
 3. برای عملکرد کامل فیلتر بسته‌ها (WinDivert)، برنامه را با دسترسی **Administrator** اجرا نمایید (حالت پروکسی خالص حتی بدون درایور نیز فعال است).
 
-### اطلاعات فایل‌های نسخه `0.1.0`
+### اطلاعات فایل‌های نسخه `0.1.1`
 - **نصاب ویندوز (`BeshkanSetup.exe`):**
-  - حجم: `3,443,218` بایت (~3.28 MB)
-  - SHA-256: `F33DB9EA70C5AB3448FF663DA82D3E16AF2E593C672C69700A316572B508D9D8`
-- **نسخه قابل حمل (`Beshkan-v0.1.0-win-x64.zip`):**
-  - حجم: `1,745,228` بایت (~1.66 MB)
-  - SHA-256: `81EE127880DC87F1CA57AF94C00C07F89D85B296CE0269FF0F3003E0C064CAD0`
+  - حجم: `3,446,180` بایت (~3.29 MB)
+  - SHA-256: `4ACD42748DFFC1678FD627417E36CF69B8AAEE850A415421A30238CF758A6094`
+- **نسخه قابل حمل (`Beshkan-v0.1.1-win-x64.zip`):**
+  - حجم: `1,750,166` بایت (~1.67 MB)
+  - SHA-256: `22FB3CA90BC7A1FDA81F9E334B6C6AA8B3E9E08172CF84B41021AACC6421A880`
 
 ## ساخت از سورس (Build from Source)
 

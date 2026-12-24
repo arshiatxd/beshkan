@@ -10,14 +10,14 @@ public static class BypassCatalog
         {
             Name = "اصلی ایران (TLS Split + Desync)",
             Description = "تفکیک بومی SNI، فریب چندمرحله‌ای پروکسی و محافظت صوتی UDP",
-            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --blacklist active-list.txt",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -d 3+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d -A torst,ssl_err -r 1+s -o 1 -M h,d"
         },
         new()
         {
             Name = "خط ثابت (Shatel / TCI)",
             Description = "بهینه‌شده برای اینترنت ثابت شاتل، مخابرات و فیبر با SNI ابرآروان و -L 1",
-            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --blacklist active-list.txt",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -f -1+s -t 5 -Q rand -n www.arvancloud.ir -M h,d -A torst,ssl_err -r 1+s -d 1+s -s 3+s -M h,d -A torst,ssl_err -r 1+s -s 1:4:8+s -o 1 -M h,d"
         },
         new()
@@ -38,7 +38,7 @@ public static class BypassCatalog
         {
             Name = "تفکیک بومی (Native Split)",
             Description = "تفکیک سبک هسته همراه با جداسازی SNI مناسب شبکه‌های پایدار",
-            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --blacklist active-list.txt",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -r 1+s -s 1+s -M h,d"
         },
         new()
@@ -59,21 +59,21 @@ public static class BypassCatalog
         {
             Name = "حالت معکوس تطبیقی (Adaptive Disorder)",
             Description = "تفکیک معکوس هسته با Wrong Checksum و جعل TTL کوتاه",
-            EngineArguments = "-5 --wrong-chksum --reverse-frag -q --blacklist active-list.txt",
+            EngineArguments = "-5 --wrong-chksum --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -s 1+s -d 3+s -r 1+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d"
         },
         new()
         {
             Name = "حالت ایمن مستقیم (Direct Safe Mode)",
             Description = "ارسال بسته‌های جعلی هسته با تفکیک معکوس و DisOOB پشتیبان",
-            EngineArguments = "-9 --fake-gen 10 --reverse-frag -q --blacklist active-list.txt",
+            EngineArguments = "-9 --fake-gen 10 --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -d 2+s -M h,d,r -A torst,ssl_err --fake -1+s --fake-sni speed.cloudflare.com --ttl 7 -A torst,ssl_err -o 1 -r 1+s"
         },
         new()
         {
             Name = "پشتیبان DNS اپراتورها (Adaptive ISP DNS)",
             Description = "هدایت هوشمند DNS روی پورت غیرمسدود به‌همراه فریب SNI و DisOOB",
-            EngineArguments = "-9 --fake-gen 10 -q --dns-addr 77.88.8.8 --dns-port 1253 --blacklist active-list.txt",
+            EngineArguments = "-9 --fake-gen 10 -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --dns-addr 77.88.8.8 --dns-port 1253 --blacklist active-list.txt",
             ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -d 3+s -M h,d -A torst,redirect,ssl_err -f -1+s -t 4 -Q rand,orig -n www.cloudflare.com -r 1+s -s 1+s -M h,d -A torst,redirect,ssl_err -o 1 -r 1+s"
         }
     };
