@@ -27,4 +27,5 @@ public static class XpIcons
     public static readonly Geometry ThemeLightGeometry = Parse("M 12,7 C 9.24,7 7,9.24 7,12 C 7,14.76 9.24,17 12,17 C 14.76,17 17,14.76 17,12 C 17,9.24 14.76,7 12,7 Z M 12,2 L 12,4 M 12,20 L 12,22 M 2,12 L 4,12 M 20,12 L 22,12 M 4.93,4.93 L 6.34,6.34 M 17.66,17.66 L 19.07,19.07 M 4.93,19.07 L 6.34,17.66 M 17.66,6.34 L 19.07,4.93");
     public static readonly Geometry ThemeDarkGeometry = Parse("M 12.3,2 C 6.38,2 1.6,6.78 1.6,12.7 C 1.6,18.62 6.38,23.4 12.3,23.4 C 17.06,23.4 21.1,20.28 22.46,15.72 C 21.46,16.14 20.37,16.37 19.23,16.37 C 13.91,16.37 9.6,12.06 9.6,6.74 C 9.6,4.94 10.1,3.26 10.97,1.83 C 11.41,1.89 11.85,1.95 12.3,2 Z");
     public static readonly Geometry MenuGeometry = Parse("M 3,6 H 21 V 8 H 3 Z M 3,11 H 21 V 13 H 3 Z M 3,16 H 21 V 18 H 3 Z");
+    public static readonly Geometry ConfigsGeometry = Parse("M 3,4 H 21 V 10 H 3 Z M 5,6 V 8 H 7 V 6 Z M 3,14 H 21 V 20 H 3 Z M 5,16 V 18 H 7 V 16 Z");
 }

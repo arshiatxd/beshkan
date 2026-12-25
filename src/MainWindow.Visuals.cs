@@ -313,7 +313,8 @@ public partial class MainWindow : Window
     private void TabConnect_Click(object sender, RoutedEventArgs e) => SwitchView(0);
     private void TabScan_Click(object sender, RoutedEventArgs e) => SwitchView(1);
     private void TabSocial_Click(object sender, RoutedEventArgs e) => SwitchView(2);
-    private void TabSettings_Click(object sender, RoutedEventArgs e) => SwitchView(3);
+    private void TabConfigs_Click(object sender, RoutedEventArgs e) => SwitchView(3);
+    private void TabSettings_Click(object sender, RoutedEventArgs e) => SwitchView(4);
 
     private void SwitchView(int index)
     {
@@ -321,17 +322,20 @@ public partial class MainWindow : Window
         ConnectView.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         GameScanView.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         SocialScanView.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
-        SettingsView.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        ConfigsView.Visibility = index == 3 ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = index == 4 ? Visibility.Visible : Visibility.Collapsed;
 
         TabConnectBtn.Tag = index == 0 ? "Selected" : null;
         TabScanBtn.Tag = index == 1 ? "Selected" : null;
         TabSocialBtn.Tag = index == 2 ? "Selected" : null;
-        TabSettingsBtn.Tag = index == 3 ? "Selected" : null;
+        TabConfigsBtn.Tag = index == 3 ? "Selected" : null;
+        TabSettingsBtn.Tag = index == 4 ? "Selected" : null;
 
         DrawerConnectBtn.Tag = index == 0 ? "Selected" : null;
         DrawerScanBtn.Tag = index == 1 ? "Selected" : null;
         DrawerSocialBtn.Tag = index == 2 ? "Selected" : null;
-        DrawerSettingsBtn.Tag = index == 3 ? "Selected" : null;
+        DrawerConfigsBtn.Tag = index == 3 ? "Selected" : null;
+        DrawerSettingsBtn.Tag = index == 4 ? "Selected" : null;
 
         UpdateMobileViewTitle(index);
 
@@ -344,6 +348,10 @@ public partial class MainWindow : Window
         else if (index == 2)
         {
             RefreshSocialList(SocialSearchBox.Text);
+        }
+        else if (index == 3)
+        {
+            SyncConfigsControls();
         }
     }
 
@@ -390,6 +398,7 @@ public partial class MainWindow : Window
         UpdateChipHighlight();
         SyncColorWheelToActiveSlot();
         SyncSelectedSocialApps(persist: false);
+        SyncConfigsControls();
         RefreshGamesList();
         RefreshSocialList();
         PopulateQuickSelect();
@@ -988,6 +997,14 @@ public partial class MainWindow : Window
         else if (e.OriginalSource == PrivacyModal)
         {
             PrivacyModal.Visibility = Visibility.Collapsed;
+        }
+        else if (e.OriginalSource == IspSelectModal)
+        {
+            IspSelectModal.Visibility = Visibility.Collapsed;
+        }
+        else if (e.OriginalSource == SyncModal)
+        {
+            SyncModal.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -2428,6 +2445,8 @@ public partial class MainWindow : Window
         SocialSelectorBtn.IsEnabled = true;
         UpdateGameRowsCanToggle(true);
         UpdateSocialRowsCanToggle(true);
+        SetConfigsControlsEnabled(true);
+        UpdateIdleStrategyBadgeForConfigs();
         UpdateTrayState(T("Beshkan - آماده اتصال", "Beshkan - Ready"), T("اتصال", "Connect"));
     }
 
@@ -2444,6 +2463,7 @@ public partial class MainWindow : Window
         SocialSelectorBtn.IsEnabled = false;
         UpdateGameRowsCanToggle(false);
         UpdateSocialRowsCanToggle(false);
+        SetConfigsControlsEnabled(false);
         UpdateTrayState(T("Beshkan - در حال اتصال...", "Beshkan - Connecting..."), T("انصراف", "Cancel"));
     }
 
@@ -2464,6 +2484,7 @@ public partial class MainWindow : Window
         SocialSelectorBtn.IsEnabled = false;
         UpdateGameRowsCanToggle(false);
         UpdateSocialRowsCanToggle(false);
+        SetConfigsControlsEnabled(false);
         UpdateTrayState(
             hasWarning
                 ? T($"Beshkan - متصل با هشدار ({latencyMs} ms)", $"Beshkan - Warning ({latencyMs} ms)")
@@ -2483,6 +2504,7 @@ public partial class MainWindow : Window
         SocialSelectorBtn.IsEnabled = true;
         UpdateGameRowsCanToggle(true);
         UpdateSocialRowsCanToggle(true);
+        SetConfigsControlsEnabled(true);
         UpdateTrayState(T("Beshkan - خطا در اتصال", "Beshkan - Error"), T("تلاش مجدد", "Retry"));
     }
 
@@ -2511,8 +2533,22 @@ public partial class MainWindow : Window
             var customEntries = _games.Concat(_socialApps).Where(x => x.IsCustom).ToList();
             var profile = ProfileSyncService.FromSettings(_settings, customEntries);
             _lastExportSyncCode = ProfileSyncService.EncodeCompact(profile);
-            SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
-            SyncStatusText.Visibility = Visibility.Collapsed;
+            try
+            {
+                SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
+                SyncQrImage.Visibility = Visibility.Visible;
+                SyncStatusText.Visibility = Visibility.Collapsed;
+            }
+            catch (InvalidOperationException)
+            {
+                SyncQrImage.Source = null;
+                SyncQrImage.Visibility = Visibility.Collapsed;
+                SyncStatusText.Foreground = (Brush)FindResource("StatusWarnBrush");
+                SyncStatusText.Text = T(
+                    "حجم پروفایل و کانفیگ‌ها از ظرفیت QR بیشتر است؛ از «کپی کد» یا «ذخیره JSON» استفاده کنید.",
+                    "Profile with configs exceeds QR capacity; use Copy Code or Save JSON instead.");
+                SyncStatusText.Visibility = Visibility.Visible;
+            }
             SyncImportCodeBox.Text = string.Empty;
         }
         catch (Exception ex)
@@ -2631,15 +2667,28 @@ public partial class MainWindow : Window
         ApplyLanguage(refreshLists: true);
         UpdatePresetSelectionHighlight();
         SyncColorWheelToActiveSlot();
+        SyncConfigsControls();
         UpdateResponsiveLayout();
 
         var customEntries = _games.Concat(_socialApps).Where(x => x.IsCustom).ToList();
         var updatedProfile = ProfileSyncService.FromSettings(_settings, customEntries);
         _lastExportSyncCode = ProfileSyncService.EncodeCompact(updatedProfile);
-        SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
-
-        SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
-        SyncStatusText.Text = T("تنظیمات با موفقیت همگام‌سازی شد!", "Settings synced successfully!");
+        try
+        {
+            SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
+            SyncQrImage.Visibility = Visibility.Visible;
+            SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
+            SyncStatusText.Text = T("تنظیمات و کانفیگ‌ها با موفقیت همگام‌سازی شد!", "Settings and configs synced successfully!");
+        }
+        catch (InvalidOperationException)
+        {
+            SyncQrImage.Source = null;
+            SyncQrImage.Visibility = Visibility.Collapsed;
+            SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
+            SyncStatusText.Text = T(
+                "تنظیمات و کانفیگ‌ها همگام شدند (برای انتقال مجدد از کپی کد یا JSON استفاده کنید).",
+                "Settings and configs synced (use Copy Code or JSON to re-export).");
+        }
         SyncStatusText.Visibility = Visibility.Visible;
     }
 }

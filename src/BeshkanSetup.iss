@@ -1,5 +1,5 @@
 #define MyAppName "Beshkan"
-#define MyAppVersion "0.2.1"
+#define MyAppVersion "0.3.0"
 #define MyAppPublisher "arshiatxd"
 #define MyAppCopyright "Copyright (C) arshiatxd"
 #define MyAppExeName "Beshkan.exe"
@@ -11,7 +11,7 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppCopyright={#MyAppCopyright}
-VersionInfoVersion=0.2.1.0
+VersionInfoVersion=0.3.0.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoCopyright={#MyAppCopyright}
 VersionInfoDescription={#MyAppName} Installer
@@ -29,7 +29,7 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 CloseApplications=yes
-CloseApplicationsFilter=Beshkan.exe,BeshkanEngine.exe,ciadpi.exe
+CloseApplicationsFilter=Beshkan.exe,BeshkanEngine.exe,ciadpi.exe,xray.exe
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -44,6 +44,7 @@ Source: "bin\Release\net10.0-windows\Beshkan.deps.json"; DestDir: "{app}"; Flags
 Source: "bin\Release\net10.0-windows\Beshkan.runtimeconfig.json"; DestDir: "{app}"; Flags: ignoreversion
 Source: "bin\Release\net10.0-windows\Core\BeshkanEngine.exe"; DestDir: "{app}\Core"; Flags: ignoreversion
 Source: "bin\Release\net10.0-windows\Core\ciadpi.exe"; DestDir: "{app}\Core"; Flags: ignoreversion
+Source: "bin\Release\net10.0-windows\Core\xray.exe"; DestDir: "{app}\Core"; Flags: ignoreversion
 Source: "bin\Release\net10.0-windows\Core\discord-list.txt"; DestDir: "{app}\Core"; Flags: ignoreversion
 Source: "bin\Release\net10.0-windows\Core\drover-packet.bin"; DestDir: "{app}\Core"; Flags: ignoreversion
 Source: "bin\Release\net10.0-windows\Core\drover.ini"; DestDir: "{app}\Core"; Flags: ignoreversion

@@ -7,6 +7,14 @@ public enum ThemeMode
     Custom
 }
 
+public sealed class ProxyConfigEntry
+{
+    public string Id { get; set; } = string.Empty;
+    public string Name { get; set; } = string.Empty;
+    public string ProtocolLabel { get; set; } = string.Empty;
+    public string UriOrJson { get; set; } = string.Empty;
+}
+
 public sealed class AppSettings
 {
     public ThemeMode ThemeMode { get; set; } = ThemeMode.Light;
@@ -26,4 +34,15 @@ public sealed class AppSettings
     public List<string> SelectedGameIds { get; set; } = new();
     public List<string> SelectedSocialIds { get; set; } = new();
     public string LastWorkingStrategyName { get; set; } = string.Empty;
+    public bool CustomProxyEnabled { get; set; }
+    public bool ProxyAutoSwitch { get; set; }
+    public string ActiveProxyId { get; set; } = string.Empty;
+    public List<ProxyConfigEntry> ProxyConfigs { get; set; } = new();
+    public string SelectedIspId { get; set; } = "auto";
+    public bool SmartHybridTunnelEnabled { get; set; } = true;
+    public bool AutoFailoverToTunnel { get; set; } = true;
+    public bool PublicFallbackEnabled { get; set; } = true;
+    public string WarpAccountAJson { get; set; } = string.Empty;
+    public string WarpAccountBJson { get; set; } = string.Empty;
+    public Dictionary<string, string> WarpEndpointsByIsp { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

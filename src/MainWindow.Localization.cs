@@ -436,11 +436,13 @@ public partial class MainWindow
         if (NavConnectText != null) NavConnectText.Text = T("اتصال", "Connect");
         if (NavScanText != null) NavScanText.Text = T("اسکن گیم", "Game Scan");
         if (NavSocialText != null) NavSocialText.Text = T("شبکه اجتماعی", "Social & API");
+        if (NavConfigsText != null) NavConfigsText.Text = T("کانفیگ‌ها", "Configs");
         if (NavSettingsText != null) NavSettingsText.Text = T("تنظیمات", "Settings");
 
         if (DrawerConnectText != null) DrawerConnectText.Text = T("اتصال", "Connect");
         if (DrawerScanText != null) DrawerScanText.Text = T("اسکن گیم", "Game Scan");
         if (DrawerSocialText != null) DrawerSocialText.Text = T("شبکه اجتماعی", "Social & API");
+        if (DrawerConfigsText != null) DrawerConfigsText.Text = T("کانفیگ‌ها", "Configs");
         if (DrawerSettingsText != null) DrawerSettingsText.Text = T("تنظیمات", "Settings");
         if (DrawerTitleText != null) DrawerTitleText.Text = T("منوی بشکن", "Beshkan Menu");
 
@@ -599,6 +601,9 @@ public partial class MainWindow
         if (PrivacyBullet4Text != null) PrivacyBullet4Text.Text = T(
             "• معماری خالص: ساخته‌شده بر بستر رسمی .NET 10 مایکروسافت بدون ابزارهای خارجی ناشناس.",
             "• Clean Architecture: Built on official Microsoft .NET 10 with no unknown third-party trackers or bloatware.");
+        if (PrivacyBullet5Text != null) PrivacyBullet5Text.Text = T(
+            "• تونل هوشمند و اپراتورها: تشخیص اختیاری اپراتور (ASN/DNS)، ثبت خودکار کلید رایگان Cloudflare WARP و دریافت فیدهای عمومی MTProto/VLESS قابل خاموش‌کردن در تب کانفیگ‌ها است.",
+            "• Smart Hybrid Tunnel & ISP: Optional ASN/DNS ISP detection, free Cloudflare WARP key registration, and toggleable public MTProto/VLESS fallback feeds in the Configs tab.");
         if (PrivacyCloseBtn != null) PrivacyCloseBtn.Content = T("متوجه شدم", "Got it");
 
         if (UpdateModalCard != null) UpdateModalCard.FlowDirection = dir;
@@ -608,6 +613,32 @@ public partial class MainWindow
 
         if (GameScanStatusBorder != null) GameScanStatusBorder.FlowDirection = dir;
         if (SocialScanStatusBorder != null) SocialScanStatusBorder.FlowDirection = dir;
+        if (ConfigsHeaderBorder != null) ConfigsHeaderBorder.FlowDirection = dir;
+        if (ConfigsInputBorder != null) ConfigsInputBorder.FlowDirection = dir;
+        if (ConfigsStatusBorder != null) ConfigsStatusBorder.FlowDirection = dir;
+        if (ConfigsActionsPanel != null) ConfigsActionsPanel.FlowDirection = dir;
+        if (SmartTunnelBorder != null) SmartTunnelBorder.FlowDirection = dir;
+        if (SmartTunnelActionsPanel != null) SmartTunnelActionsPanel.FlowDirection = dir;
+        if (SmartTunnelTitleText != null) SmartTunnelTitleText.Text = T("تونل هوشمند و نامحدود تلگرام / AI (WARP + Fallback)", "Smart Unlimited Tunnel for Telegram / AI (WARP + Fallback)");
+        if (SmartHybridTunnelCheckBox != null) SmartHybridTunnelCheckBox.Content = T("فعال‌سازی Smart Hybrid (تلگرام و AI از تونل نامحدود، بقیه مستقیم از ByeDPI)", "Enable Smart Hybrid (Telegram & AI via tunnel, others direct via ByeDPI)");
+        if (AutoFailoverTunnelCheckBox != null) AutoFailoverTunnelCheckBox.Content = T("انتقال خودکار سرویس‌هایی که با DPI باز نمی‌شوند به تونل نامحدود", "Auto-failover DPI-blocked services to unlimited tunnel");
+        if (PublicFallbackCheckBox != null) PublicFallbackCheckBox.Content = T("استفاده از فید پشتیبان عمومی (VLESS TCP-443 / MTProto) در صورت بسته بودن UDP", "Enable public TCP-443 / MTProto fallback when UDP is blocked");
+        if (ScanWarpBtn != null) ScanWarpBtn.Content = T("اسکن IP تمیز WARP", "Scan Clean WARP IP");
+        if (FetchMtprotoBtn != null) FetchMtprotoBtn.Content = T("پروکسی زنده تلگرام (MTProto)", "Live Telegram MTProto");
+        if (TelegramSocksBtn != null) TelegramSocksBtn.Content = T("اتصال تلگرام دسکتاپ (1080)", "Telegram Desktop (1080)");
+        if (IspPillPanel != null) IspPillPanel.FlowDirection = dir;
+        if (IspPrefixText != null) IspPrefixText.Text = T("اپراتور:", "ISP:");
+        UpdateIspBadgeUi();
+        if (UseCustomProxyCheckBox != null) UseCustomProxyCheckBox.Content = T("استفاده از کانفیگ سفارشی (Xray / SOCKS5 / HTTP) به‌جای ByeDPI", "Use custom proxy config (Xray / SOCKS5 / HTTP) instead of ByeDPI");
+        if (AutoSwitchProxyCheckBox != null) AutoSwitchProxyCheckBox.Content = T("اتوسوییچ خودکار: در صورت عدم اتصال، کانفیگ بعدی تست شود", "Auto-Switch: try next config automatically on failure");
+        if (ConfigsPasteLabelText != null) ConfigsPasteLabelText.Text = T("لینک کانفیگ (vless://, vmess://, trojan://, ss://, socks5://, http://) یا JSON / YAML / Base64:", "Proxy link (vless://, vmess://, trojan://, ss://, socks5://, http://) or JSON / YAML / Base64:");
+        if (AddConfigBtn != null) AddConfigBtn.Content = T("+ افزودن کانفیگ", "+ Add Config");
+        if (ImportConfigFileBtn != null) ImportConfigFileBtn.Content = T("ورود از فایل...", "Import File...");
+        if (ClearConfigsBtn != null) ClearConfigsBtn.Content = T("پاک کردن همه", "Clear All");
+        if (ConfigsStatusText != null && (_settings.ProxyConfigs?.Count ?? 0) == 0)
+        {
+            ConfigsStatusText.Text = T("می‌توانید چند کانفیگ همزمان اضافه کنید، تست بگیرید و بین آن‌ها سوییچ کنید.", "Add multiple configs, test them, and switch or auto-switch anytime.");
+        }
 
         ApplyShellDirection();
         RefreshTrayMenuLabels();
@@ -617,7 +648,7 @@ public partial class MainWindow
             if (StatusHeadlineText != null) StatusHeadlineText.Text = T("آماده اتصال", "Ready to connect");
             if (StatusSubLabel != null) StatusSubLabel.Text = T("ترافیک بدون فیلترشکن است", "Traffic is direct (no VPN)");
             ApplyStatusIndicators(T("آماده اتصال", "Ready"), "StatusWarnBrush");
-            ApplyStrategyBadge(T("پیشنهادی:", "Suggested:"), BypassCatalog.IranStrategies[0].Name);
+            UpdateIdleStrategyBadgeForConfigs();
             UpdateTrayState(T("Beshkan - آماده اتصال", "Beshkan - Ready"), T("اتصال", "Connect"));
         }
         else if (_isConnected)
@@ -640,6 +671,7 @@ public partial class MainWindow
             SyncSelectedSocialApps(persist: false);
             RefreshGamesList(GameSearchBox?.Text ?? string.Empty);
             RefreshSocialList(SocialSearchBox?.Text ?? string.Empty);
+            RefreshConfigsList();
             PopulateQuickSelect();
         }
     }
@@ -655,7 +687,8 @@ public partial class MainWindow
         {
             1 => T("اسکن گیم", "Game Scan"),
             2 => T("شبکه اجتماعی", "Social & API"),
-            3 => T("تنظیمات", "Settings"),
+            3 => T("کانفیگ‌ها", "Configs"),
+            4 => T("تنظیمات", "Settings"),
             _ => T("اتصال", "Connect")
         };
     }

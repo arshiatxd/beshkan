@@ -169,3 +169,28 @@ fun CheckmarkIcon(color: Color, size: Dp = 14.dp) {
         drawPath(path, color = color, style = Stroke(width = w * 0.16f, cap = StrokeCap.Round, join = StrokeJoin.Round))
     }
 }
+
+@Composable
+fun ConfigIcon(color: Color, size: Dp = 20.dp) {
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val sw = w * 0.10f
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.14f, h * 0.14f),
+            size = Size(w * 0.72f, h * 0.30f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+            style = Stroke(sw)
+        )
+        drawRoundRect(
+            color = color,
+            topLeft = Offset(w * 0.14f, h * 0.56f),
+            size = Size(w * 0.72f, h * 0.30f),
+            cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
+            style = Stroke(sw)
+        )
+        drawCircle(color = color, radius = w * 0.06f, center = Offset(w * 0.30f, h * 0.29f))
+        drawCircle(color = color, radius = w * 0.06f, center = Offset(w * 0.30f, h * 0.71f))
+    }
+}

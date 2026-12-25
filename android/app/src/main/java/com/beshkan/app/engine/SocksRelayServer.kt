@@ -17,7 +17,10 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,8 +39,26 @@ class SocksRelayServer(
     private val socketProtector: ((Socket) -> Unit)? = null,
     private val datagramProtector: ((DatagramSocket) -> Unit)? = null
 ) {
+    enum class UpstreamMode {
+        BYEDPI,
+        SOCKS5,
+        HTTP
+    }
+
+    data class UpstreamConfig(
+        val mode: UpstreamMode = UpstreamMode.BYEDPI,
+        val host: String = "127.0.0.1",
+        val port: Int = 0,
+        val username: String? = null,
+        val password: String? = null,
+        val routeAllThroughUpstream: Boolean = false
+    )
+
     private val running = AtomicBoolean(false)
-    private val backendPortRef = AtomicInteger(0)
+    private val upstreamRef = AtomicReference(UpstreamConfig())
+    private val secondaryTunnelPort = AtomicInteger(0)
+    private val autoFailoverToSecondary = AtomicBoolean(true)
+    private val tunnelFailoverHosts = ConcurrentHashMap.newKeySet<String>()
     private val totalConnections = AtomicLong(0L)
     private val proxiedConnections = AtomicLong(0L)
     private val directConnections = AtomicLong(0L)
@@ -51,8 +72,39 @@ class SocksRelayServer(
     private val decoyStun = stunDecoy
     private val decoyDtls = dtlsDecoy
 
-    fun setBackendPort(port: Int) = backendPortRef.set(port)
-    fun getBackendPort(): Int = backendPortRef.get()
+    fun setBackendPort(port: Int) {
+        upstreamRef.set(UpstreamConfig(UpstreamMode.BYEDPI, "127.0.0.1", port, routeAllThroughUpstream = false))
+    }
+
+    fun getBackendPort(): Int {
+        val cfg = upstreamRef.get()
+        return if (cfg.mode == UpstreamMode.BYEDPI) cfg.port else 0
+    }
+
+    fun setUpstream(config: UpstreamConfig) {
+        upstreamRef.set(config)
+    }
+
+    fun getUpstream(): UpstreamConfig = upstreamRef.get()
+    fun setSecondaryTunnelPort(port: Int) { secondaryTunnelPort.set(port) }
+    fun getSecondaryTunnelPort(): Int = secondaryTunnelPort.get()
+    fun setAutoFailoverToSecondary(enabled: Boolean) { autoFailoverToSecondary.set(enabled) }
+    fun markHostForTunnelFailover(host: String?) {
+        val h = host?.trim()?.trimEnd('.')?.lowercase(Locale.US).orEmpty()
+        if (h.isNotEmpty()) tunnelFailoverHosts.add(h)
+    }
+    fun clearTunnelFailoverHosts() { tunnelFailoverHosts.clear() }
+    private fun isFailoverHost(host: String?): Boolean {
+        if (host.isNullOrBlank() || tunnelFailoverHosts.isEmpty()) return false
+        var h = host.trim().trimEnd('.').lowercase(Locale.US)
+        if (tunnelFailoverHosts.contains(h)) return true
+        while (true) {
+            val dot = h.indexOf('.')
+            if (dot < 0 || dot + 1 >= h.length) return false
+            h = h.substring(dot + 1)
+            if (tunnelFailoverHosts.contains(h)) return true
+        }
+    }
     fun connectionCount(): Long = totalConnections.get()
     fun proxiedCount(): Long = proxiedConnections.get()
     fun directCount(): Long = directConnections.get()
@@ -71,12 +123,13 @@ class SocksRelayServer(
         udpRelay = UdpVoiceRelay(
             dnsService = dnsService,
             scope = newScope,
-            backendPortProvider = { backendPortRef.get() },
+            backendPortProvider = { getBackendPort() },
             activeDomainsProvider = activeDomainsProvider,
             telegramActiveProvider = telegramActiveProvider,
             quicDecoy = decoyQuic,
             stunDecoy = decoyStun,
-            dtlsDecoy = decoyDtls
+            dtlsDecoy = decoyDtls,
+            skipQuicDropProvider = { upstreamRef.get().mode != UpstreamMode.BYEDPI }
         ).also { it.resetCounters() }
 
         val listener = ServerSocket()
@@ -171,7 +224,8 @@ class SocksRelayServer(
         rawAddr: ByteArray,
         port: Int
     ) {
-        val bp = backendPortRef.get()
+        val cfg = upstreamRef.get()
+        val bp = if (cfg.mode == UpstreamMode.BYEDPI) cfg.port else 0
 
         if (atyp == 0x03 && domain != null) {
             if (BypassCatalog.isExcludedDirectDomain(domain)) {
@@ -188,12 +242,47 @@ class SocksRelayServer(
                 return
             }
 
-            val shouldBypass = shouldUseByeDpi(domain, null)
+            val shouldBypass = cfg.routeAllThroughUpstream || shouldUseByeDpi(domain, null)
             if (!shouldBypass) {
                 val direct = connectDirect(domain, port)
                 if (direct != null) {
                     directConnections.incrementAndGet()
                     direct.use {
+                        writeSocksReply(clientOut, 0x00)
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
+                }
+                writeSocksReply(clientOut, 0x05)
+                return
+            }
+
+            val secPort = secondaryTunnelPort.get()
+            if (cfg.mode == UpstreamMode.BYEDPI && secPort > 0 && (bp <= 0 || requiresUnlimitedTunnel(domain, null) || isFailoverHost(domain))) {
+                val secUp = connectCustomSocks5("127.0.0.1", secPort, null, null, buildDomainRequest(domain, port))
+                if (secUp != null) {
+                    proxiedConnections.incrementAndGet()
+                    secUp.use {
+                        writeSocksReply(clientOut, 0x00)
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
+                }
+                if (bp <= 0) {
+                    writeSocksReply(clientOut, 0x05)
+                    return
+                }
+            }
+
+            if (cfg.mode != UpstreamMode.BYEDPI) {
+                val up = if (cfg.mode == UpstreamMode.SOCKS5) {
+                    connectCustomSocks5(cfg.host, cfg.port, cfg.username, cfg.password, buildDomainRequest(domain, port))
+                } else {
+                    connectHttpProxy(cfg.host, cfg.port, cfg.username, cfg.password, domain, port)
+                }
+                if (up != null) {
+                    proxiedConnections.incrementAndGet()
+                    up.use {
                         writeSocksReply(clientOut, 0x00)
                         relayBidirectional(client, clientIn, clientOut, it)
                     }
@@ -242,6 +331,18 @@ class SocksRelayServer(
                     return
                 }
             }
+            if (secPort > 0 && autoFailoverToSecondary.get()) {
+                val secUp = connectCustomSocks5("127.0.0.1", secPort, null, null, buildDomainRequest(domain, port))
+                if (secUp != null) {
+                    markHostForTunnelFailover(domain)
+                    proxiedConnections.incrementAndGet()
+                    secUp.use {
+                        writeSocksReply(clientOut, 0x00)
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
+                }
+            }
             writeSocksReply(clientOut, 0x05)
             return
         }
@@ -249,6 +350,19 @@ class SocksRelayServer(
         val targetIp = try { InetAddress.getByAddress(rawAddr) } catch (_: Exception) {
             writeSocksReply(clientOut, 0x04)
             return
+        }
+
+        val secIpPort = secondaryTunnelPort.get()
+        if (cfg.mode == UpstreamMode.BYEDPI && secIpPort > 0 && isTelegramDcIp(targetIp)) {
+            val secUp = connectCustomSocks5("127.0.0.1", secIpPort, null, null, buildIpRequest(atyp, rawAddr, port))
+            if (secUp != null) {
+                proxiedConnections.incrementAndGet()
+                secUp.use {
+                    writeSocksReply(clientOut, 0x00)
+                    relayBidirectional(client, clientIn, clientOut, it)
+                }
+                return
+            }
         }
 
         if (dnsService.isKnownAntiSanctionProxyIp(targetIp)) {
@@ -261,6 +375,25 @@ class SocksRelayServer(
                 }
                 return
             }
+        }
+
+        if (cfg.mode != UpstreamMode.BYEDPI && cfg.port > 0 && (cfg.routeAllThroughUpstream || shouldUseByeDpi(null, targetIp))) {
+            val hostStr = targetIp.hostAddress ?: return
+            val up = if (cfg.mode == UpstreamMode.SOCKS5) {
+                connectCustomSocks5(cfg.host, cfg.port, cfg.username, cfg.password, buildIpRequest(atyp, rawAddr, port))
+            } else {
+                connectHttpProxy(cfg.host, cfg.port, cfg.username, cfg.password, hostStr, port)
+            }
+            if (up != null) {
+                proxiedConnections.incrementAndGet()
+                up.use {
+                    writeSocksReply(clientOut, 0x00)
+                    relayBidirectional(client, clientIn, clientOut, it)
+                }
+                return
+            }
+            writeSocksReply(clientOut, 0x05)
+            return
         }
 
         if (shouldUseByeDpi(null, targetIp) && bp > 0) {
@@ -464,6 +597,121 @@ class SocksRelayServer(
         }
     }
 
+    private fun connectCustomSocks5(
+        proxyHost: String,
+        proxyPort: Int,
+        username: String?,
+        password: String?,
+        targetReq: ByteArray
+    ): Socket? {
+        val s = Socket()
+        return try {
+            s.tcpNoDelay = true
+            socketProtector?.invoke(s)
+            s.connect(InetSocketAddress(proxyHost, proxyPort), 4000)
+            s.soTimeout = 5000
+            val out = s.getOutputStream()
+            val inp = DataInputStream(s.getInputStream())
+            val hasCreds = !username.isNullOrEmpty()
+            if (hasCreds) {
+                out.write(byteArrayOf(0x05, 0x02, 0x00, 0x02))
+            } else {
+                out.write(byteArrayOf(0x05, 0x01, 0x00))
+            }
+            out.flush()
+            val ver = inp.readUnsignedByte()
+            val method = inp.readUnsignedByte()
+            if (ver != 0x05) { s.close(); return null }
+            if (method == 0x02 && hasCreds) {
+                val uBytes = username!!.toByteArray(StandardCharsets.UTF_8)
+                val pBytes = (password ?: "").toByteArray(StandardCharsets.UTF_8)
+                val auth = ByteArray(3 + uBytes.size + pBytes.size)
+                auth[0] = 0x01
+                auth[1] = uBytes.size.toByte()
+                System.arraycopy(uBytes, 0, auth, 2, uBytes.size)
+                auth[2 + uBytes.size] = pBytes.size.toByte()
+                System.arraycopy(pBytes, 0, auth, 3 + uBytes.size, pBytes.size)
+                out.write(auth)
+                out.flush()
+                if (inp.readUnsignedByte() != 0x01 || inp.readUnsignedByte() != 0x00) {
+                    s.close(); return null
+                }
+            } else if (method != 0x00) {
+                s.close(); return null
+            }
+            out.write(targetReq)
+            out.flush()
+            val rVer = inp.readUnsignedByte()
+            val rep = inp.readUnsignedByte()
+            inp.readUnsignedByte()
+            val atyp = inp.readUnsignedByte()
+            val skip = when (atyp) {
+                0x01 -> 4
+                0x04 -> 16
+                0x03 -> inp.readUnsignedByte()
+                else -> { s.close(); return null }
+            }
+            inp.skipBytes(skip + 2)
+            if (rVer != 0x05 || rep != 0x00) {
+                s.close(); return null
+            }
+            s.soTimeout = 0
+            s
+        } catch (_: Exception) {
+            try { s.close() } catch (_: Exception) {}
+            null
+        }
+    }
+
+    private fun connectHttpProxy(
+        proxyHost: String,
+        proxyPort: Int,
+        username: String?,
+        password: String?,
+        dstHost: String,
+        dstPort: Int
+    ): Socket? {
+        val s = Socket()
+        return try {
+            s.tcpNoDelay = true
+            socketProtector?.invoke(s)
+            s.connect(InetSocketAddress(proxyHost, proxyPort), 4000)
+            s.soTimeout = 5000
+            val authority = if (dstHost.contains(':') && !dstHost.startsWith('[')) "[$dstHost]:$dstPort" else "$dstHost:$dstPort"
+            val sb = StringBuilder()
+            sb.append("CONNECT ").append(authority).append(" HTTP/1.1\r\n")
+            sb.append("Host: ").append(authority).append("\r\n")
+            if (!username.isNullOrEmpty()) {
+                val b64 = Base64.getEncoder().encodeToString("$username:${password ?: ""}".toByteArray(StandardCharsets.UTF_8))
+                sb.append("Proxy-Authorization: Basic ").append(b64).append("\r\n")
+            }
+            sb.append("\r\n")
+            val out = s.getOutputStream()
+            out.write(sb.toString().toByteArray(StandardCharsets.US_ASCII))
+            out.flush()
+            val inp = s.getInputStream()
+            val buf = ByteArray(4096)
+            var total = 0
+            while (total < buf.size) {
+                val b = inp.read()
+                if (b == -1) { s.close(); return null }
+                buf[total++] = b.toByte()
+                if (total >= 4 && buf[total - 4] == '\r'.code.toByte() && buf[total - 3] == '\n'.code.toByte() && buf[total - 2] == '\r'.code.toByte() && buf[total - 1] == '\n'.code.toByte()) {
+                    break
+                }
+            }
+            val code = String(buf, 0, total, StandardCharsets.US_ASCII).lineSequence().firstOrNull()?.split(' ')?.getOrNull(1)?.toIntOrNull() ?: 0
+            if (code !in 200..299) {
+                s.close(); return null
+            }
+            s.soTimeout = 0
+            s
+        } catch (_: Exception) {
+            try { s.close() } catch (_: Exception) {}
+            null
+        }
+    }
+
     private fun connectViaByeDpi(port: Int, socksReq: ByteArray): Socket? {
         val s = Socket()
         return try {
@@ -620,6 +868,55 @@ class SocksRelayServer(
                 }
             }
             return null
+        }
+
+        private val telegramIpv4Cidrs = listOf(
+            0x959AA000L to 0xFFFFF000L,
+            0x5B6C0400L to 0xFFFFFC00L,
+            0x5B6C0800L to 0xFFFFFC00L,
+            0x5B6C0C00L to 0xFFFFFC00L,
+            0x5B6C1000L to 0xFFFFFC00L,
+            0x5B6C1400L to 0xFFFFFC00L,
+            0x5B6C3800L to 0xFFFFFC00L,
+            0x5FA14000L to 0xFFFFF000L,
+            0xB94C9700L to 0xFFFFFF00L
+        )
+
+        private val unlimitedTunnelSuffixes = listOf(
+            "telegram.org", "t.me", "telegram.me", "telesco.pe",
+            "cdn-telegram.org", "telegram-cdn.org", "telegra.ph", "tx.me", "tg.dev", "tdesktop.com",
+            "chatgpt.com", "openai.com", "oaistatic.com", "oaiusercontent.com", "sora.com",
+            "claude.ai", "anthropic.com", "claudeusercontent.com",
+            "gemini.google.com", "aistudio.google.com", "generativelanguage.googleapis.com",
+            "makersuite.google.com", "notebooklm.google.com", "ai.google.dev",
+            "alkalimakersuite-pa.clients6.google.com", "proactivebackend-pa.googleapis.com",
+            "signaler-pa.clients6.google.com", "bard.google.com",
+            "copilot-proxy.githubusercontent.com", "api.githubcopilot.com",
+            "cursor.sh", "cursor.com", "api2.cursor.sh",
+            "huggingface.co", "registry-1.docker.io", "auth.docker.io",
+            "open.spotify.com", "accounts.spotify.com", "login5.spotify.com",
+            "spclient.wg.spotify.com", "api-partner.spotify.com"
+        )
+
+        fun isTelegramDcIp(ip: InetAddress?): Boolean {
+            if (ip == null) return false
+            if (ip is Inet4Address) {
+                val b = ip.address
+                val v = ((b[0].toLong() and 0xFFL) shl 24) or
+                    ((b[1].toLong() and 0xFFL) shl 16) or
+                    ((b[2].toLong() and 0xFFL) shl 8) or
+                    (b[3].toLong() and 0xFFL)
+                return telegramIpv4Cidrs.any { (net, mask) -> (v and mask) == net }
+            }
+            val s = ip.hostAddress?.lowercase(Locale.US).orEmpty()
+            return s.startsWith("2001:b28:f23d:") || s.startsWith("2001:b28:f23f:") || s.startsWith("2001:67c:4e8:")
+        }
+
+        fun requiresUnlimitedTunnel(host: String?, ip: InetAddress? = null): Boolean {
+            if (isTelegramDcIp(ip)) return true
+            if (host.isNullOrBlank()) return false
+            val h = host.trim().trimEnd('.').lowercase(Locale.US)
+            return unlimitedTunnelSuffixes.any { s -> h == s || h.endsWith(".$s") }
         }
 
         fun reserveFreeLoopbackPort(): Int =

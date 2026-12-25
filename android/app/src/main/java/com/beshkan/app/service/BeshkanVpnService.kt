@@ -26,7 +26,12 @@ import com.beshkan.app.engine.CleanDnsService
 import com.beshkan.app.engine.DeviceAppScanner
 import com.beshkan.app.engine.DiagnosticTracker
 import com.beshkan.app.engine.GatewayVerifier
+import com.beshkan.app.engine.IspProfileCatalog
+import com.beshkan.app.engine.ProxyTransportKind
+import com.beshkan.app.engine.ProxyUriParser
+import com.beshkan.app.engine.SmartTunnelManager
 import com.beshkan.app.engine.SocksRelayServer
+import com.beshkan.app.engine.XrayRunner
 import com.beshkan.app.model.ConnectionPhase
 import com.beshkan.app.model.NetworkProfileMode
 import com.beshkan.app.model.TunnelUiState
@@ -56,6 +61,8 @@ class BeshkanVpnService : VpnService() {
     )
     private val verifier = GatewayVerifier(LOCAL_SOCKS_PORT)
     private val diagnostics = DiagnosticTracker()
+    private val xrayRunner = XrayRunner()
+    private val smartTunnelXray = XrayRunner()
     private lateinit var store: BeshkanStore
     private lateinit var scanner: DeviceAppScanner
 
@@ -185,92 +192,300 @@ class BeshkanVpnService : VpnService() {
                 }
 
                 val relay = ensureRelayStarted()
-                val lastWorking = if (isCellular) settings.lastWorkingCellularStrategy else settings.lastWorkingWifiStrategy
-                val queue = BypassCatalog.orderedStrategies(isCellular, lastWorking)
-
-                probeJob.join()
-
                 var connected = false
                 var latency = 0L
-                var winningStrategy = queue.first()
+                var activeLabel = ""
+                var activeId = ""
                 var failure = if (isEn) "Target unreachable on current network" else "اتصال روی این شبکه برقرار نشد"
 
-                for ((idx, strategy) in queue.withIndex()) {
-                    _uiState.update {
-                        it.copy(
-                            subStatusText = if (isEn) {
-                                "Testing (${idx + 1}/${queue.size}): ${strategy.shortLabel}"
-                            } else {
-                                "تست (${idx + 1}/${queue.size}): ${strategy.shortLabel}"
-                            },
-                            activeStrategyShort = strategy.shortLabel,
-                            activeStrategyId = strategy.id
-                        )
+                if (settings.customProxyEnabled) {
+                    if (settings.proxyConfigs.isEmpty()) {
+                        stopEnginesSync()
+                        _uiState.update {
+                            it.copy(
+                                phase = ConnectionPhase.FAILED,
+                                statusText = if (isEn) "Connection failed" else "اتصال ناموفق",
+                                subStatusText = if (isEn) "No configs added" else "هیچ کانفیگی اضافه نشده است",
+                                latencyMs = 0L,
+                                canCancel = false,
+                                isBusy = false
+                            )
+                        }
+                        requestTileRefresh()
+                        stopForegroundAndSelf()
+                        return@launch
                     }
 
-                    val stepStart = System.currentTimeMillis()
-                    val backendPort = SocksRelayServer.reserveFreeLoopbackPort()
-                    relay.setBackendPort(backendPort)
-
-                    val args = buildList {
-                        add(strategy.proxyArgs.first())
-                        add("-i"); add("127.0.0.1")
-                        add("-p"); add(backendPort.toString())
-                        addAll(strategy.proxyArgs.drop(1))
-                    }.toTypedArray()
-
-                    startByeDpi(args)
-                    val alive = waitForLoopbackPort(backendPort, 1500L)
-                    if (!alive) {
-                        diagnostics.recordStep(strategy.shortLabel, false, System.currentTimeMillis() - stepStart, false, "ByeDPI exited")
-                        stopByeDpiSync()
-                        continue
-                    }
-
-                    val result = verifier.verify(
-                        discordEnabled = settings.discordEnabled,
-                        activeSocialIds = selectedSocial.map { it.id }.toSet(),
-                        fallbackDomains = targetDomains.toList(),
-                        maxAttempts = 1
-                    )
-                    diagnostics.recordStep(strategy.shortLabel, true, System.currentTimeMillis() - stepStart, result.success, result.detail)
-                    recordRelayDiagnostics(relay)
-
-                    if (result.success) {
-                        connected = true
-                        latency = result.latencyMs
-                        winningStrategy = strategy
-                        break
+                    val primaryCfg = settings.proxyConfigs.firstOrNull { it.id == settings.activeProxyId }
+                        ?: settings.proxyConfigs.first()
+                    val candidates = if (settings.proxyAutoSwitch) {
+                        listOf(primaryCfg) + settings.proxyConfigs.filter { it.id != primaryCfg.id }
                     } else {
-                        failure = result.detail
-                        stopByeDpiSync()
-                        delay(180L)
+                        listOf(primaryCfg)
                     }
-                }
 
-                if (!connected) {
-                    stopEnginesSync()
-                    _uiState.update {
-                        it.copy(
-                            phase = ConnectionPhase.FAILED,
-                            statusText = if (isEn) "Connection failed" else "اتصال ناموفق",
-                            subStatusText = failure,
-                            latencyMs = 0L,
-                            canCancel = false,
-                            isBusy = false
+                    for ((idx, cfg) in candidates.withIndex()) {
+                        _uiState.update {
+                            it.copy(
+                                subStatusText = if (isEn) {
+                                    "Testing config (${idx + 1}/${candidates.size}): ${cfg.name}"
+                                } else {
+                                    "تست کانفیگ (${idx + 1}/${candidates.size}): ${cfg.name}"
+                                },
+                                activeStrategyShort = cfg.name,
+                                activeStrategyId = cfg.id
+                            )
+                        }
+
+                        val stepStart = System.currentTimeMillis()
+                        val parseRes = ProxyUriParser.parse(cfg.uriOrJson)
+                        val parsed = parseRes.getOrNull()
+                        if (parsed == null) {
+                            failure = parseRes.exceptionOrNull()?.message ?: "Invalid config"
+                            diagnostics.recordStep(cfg.name, false, 0L, false, failure)
+                            continue
+                        }
+
+                        xrayRunner.stop()
+                        var ready = true
+                        when (parsed.kind) {
+                            ProxyTransportKind.XRAY -> {
+                                val xrayPort = SocksRelayServer.reserveFreeLoopbackPort()
+                                val startRes = xrayRunner.start(applicationInfo.nativeLibraryDir, cacheDir, parsed, xrayPort)
+                                if (startRes.isFailure) {
+                                    ready = false
+                                    failure = startRes.exceptionOrNull()?.message ?: "Xray start failed"
+                                    diagnostics.recordStep(cfg.name, false, System.currentTimeMillis() - stepStart, false, failure)
+                                } else {
+                                    relay.setUpstream(
+                                        SocksRelayServer.UpstreamConfig(
+                                            mode = SocksRelayServer.UpstreamMode.SOCKS5,
+                                            host = "127.0.0.1",
+                                            port = xrayPort,
+                                            routeAllThroughUpstream = settings.allAppsMode
+                                        )
+                                    )
+                                }
+                            }
+                            ProxyTransportKind.SOCKS5 -> {
+                                relay.setUpstream(
+                                    SocksRelayServer.UpstreamConfig(
+                                        mode = SocksRelayServer.UpstreamMode.SOCKS5,
+                                        host = parsed.host,
+                                        port = parsed.port,
+                                        username = parsed.username,
+                                        password = parsed.password,
+                                        routeAllThroughUpstream = settings.allAppsMode
+                                    )
+                                )
+                            }
+                            ProxyTransportKind.HTTP -> {
+                                relay.setUpstream(
+                                    SocksRelayServer.UpstreamConfig(
+                                        mode = SocksRelayServer.UpstreamMode.HTTP,
+                                        host = parsed.host,
+                                        port = parsed.port,
+                                        username = parsed.username,
+                                        password = parsed.password,
+                                        routeAllThroughUpstream = settings.allAppsMode
+                                    )
+                                )
+                            }
+                        }
+
+                        if (!ready) continue
+
+                        val result = verifier.verify(
+                            discordEnabled = settings.discordEnabled,
+                            activeSocialIds = selectedSocial.map { it.id }.toSet(),
+                            fallbackDomains = targetDomains.toList(),
+                            maxAttempts = 1
                         )
-                    }
-                    requestTileRefresh()
-                    stopForegroundAndSelf()
-                    return@launch
-                }
+                        diagnostics.recordStep(cfg.name, true, System.currentTimeMillis() - stepStart, result.success, result.detail)
+                        recordRelayDiagnostics(relay)
 
-                val updatedSettings = if (isCellular) {
-                    settings.copy(lastWorkingCellularStrategy = winningStrategy.id)
+                        if (result.success) {
+                            connected = true
+                            latency = result.latencyMs
+                            activeLabel = "${cfg.name} (${parsed.protocolLabel})"
+                            activeId = cfg.id
+                            store.saveSettings(settings.copy(activeProxyId = cfg.id))
+                            break
+                        } else {
+                            failure = result.detail
+                            xrayRunner.stop()
+                            delay(150L)
+                        }
+                    }
+
+                    if (!connected) {
+                        stopEnginesSync()
+                        val errMsg = if (isEn) "None of the configs connected: $failure" else "هیچ‌یک از کانفیگ‌ها متصل نشدند: $failure"
+                        _uiState.update {
+                            it.copy(
+                                phase = ConnectionPhase.FAILED,
+                                statusText = if (isEn) "Connection failed" else "اتصال ناموفق",
+                                subStatusText = errMsg,
+                                latencyMs = 0L,
+                                canCancel = false,
+                                isBusy = false
+                            )
+                        }
+                        requestTileRefresh()
+                        stopForegroundAndSelf()
+                        return@launch
+                    }
                 } else {
-                    settings.copy(lastWorkingWifiStrategy = winningStrategy.id)
+                    val lastWorking = if (isCellular) settings.lastWorkingCellularStrategy else settings.lastWorkingWifiStrategy
+                    val activeIsp = if (settings.selectedIspId.equals("auto", ignoreCase = true)) {
+                        IspProfileCatalog.detectIsp(this@BeshkanVpnService, isCellular)
+                    } else {
+                        IspProfileCatalog.getProfile(settings.selectedIspId)
+                    }
+                    relay.setAutoFailoverToSecondary(settings.autoFailoverToTunnel)
+                    relay.clearTunnelFailoverHosts()
+                    relay.setSecondaryTunnelPort(0)
+                    _uiState.update { it.copy(activeIspLabel = activeIsp.shortName) }
+
+                    val queue = IspProfileCatalog.orderedStrategiesForIsp(activeIsp.id, isCellular, lastWorking)
+                    val aiOrSpotifySelected = selectedSocial.any { it.id in setOf("chatgpt", "gemini", "claude", "devapis", "spotify") }
+                    var curSettings = settings
+
+                    probeJob.join()
+
+                    var winningStrategy = queue.first()
+                    for ((idx, strategy) in queue.withIndex()) {
+                        _uiState.update {
+                            it.copy(
+                                subStatusText = if (isEn) {
+                                    "Testing (${idx + 1}/${queue.size}): ${strategy.shortLabel}"
+                                } else {
+                                    "تست (${idx + 1}/${queue.size}): ${strategy.shortLabel}"
+                                },
+                                activeStrategyShort = strategy.shortLabel,
+                                activeStrategyId = strategy.id
+                            )
+                        }
+
+                        val stepStart = System.currentTimeMillis()
+                        val backendPort = SocksRelayServer.reserveFreeLoopbackPort()
+                        relay.setBackendPort(backendPort)
+
+                        val args = buildList {
+                            add(strategy.proxyArgs.first())
+                            add("-i"); add("127.0.0.1")
+                            add("-p"); add(backendPort.toString())
+                            addAll(strategy.proxyArgs.drop(1))
+                        }.toTypedArray()
+
+                        startByeDpi(args)
+                        val alive = waitForLoopbackPort(backendPort, 1500L)
+                        if (!alive) {
+                            diagnostics.recordStep(strategy.shortLabel, false, System.currentTimeMillis() - stepStart, false, "ByeDPI exited")
+                            stopByeDpiSync()
+                            continue
+                        }
+
+                        val result = verifier.verify(
+                            discordEnabled = settings.discordEnabled,
+                            activeSocialIds = selectedSocial.map { it.id }.toSet(),
+                            fallbackDomains = targetDomains.toList(),
+                            maxAttempts = 1
+                        )
+                        diagnostics.recordStep(strategy.shortLabel, true, System.currentTimeMillis() - stepStart, result.success, result.detail)
+                        recordRelayDiagnostics(relay)
+
+                        if (result.success) {
+                            connected = true
+                            latency = result.latencyMs
+                            winningStrategy = strategy
+                            break
+                        } else {
+                            failure = result.detail
+                            stopByeDpiSync()
+                            delay(180L)
+                        }
+                    }
+
+                    if (!connected && curSettings.smartHybridTunnelEnabled && curSettings.autoFailoverToTunnel) {
+                        _uiState.update {
+                            it.copy(
+                                subStatusText = if (isEn) "Starting WARP / Fallback tunnel..." else "راه‌اندازی تونل هوشمند WARP / پشتیبان...",
+                                activeStrategyShort = "${activeIsp.shortName} \u2022 WARP"
+                            )
+                        }
+                        val tRes = SmartTunnelManager.startSmartTunnel(
+                            nativeLibDir = applicationInfo.nativeLibraryDir,
+                            cacheDir = cacheDir,
+                            settings = curSettings,
+                            profile = activeIsp,
+                            bootstrapSocksPort = null,
+                            runner = smartTunnelXray,
+                            datagramProtector = { protect(it) },
+                            socketProtector = { protect(it) }
+                        )
+                        curSettings = tRes.updatedSettings
+                        if (tRes.success) {
+                            relay.setBackendPort(0)
+                            relay.setSecondaryTunnelPort(tRes.tunnelPort)
+                            connected = true
+                            latency = tRes.latencyMs
+                            activeLabel = "${activeIsp.shortName} \u2022 ${tRes.modeLabel}"
+                            activeId = "smart-tunnel"
+                            store.saveSettings(curSettings)
+                        } else {
+                            failure = "$failure (${tRes.error})"
+                        }
+                    }
+
+                    if (!connected) {
+                        stopEnginesSync()
+                        _uiState.update {
+                            it.copy(
+                                phase = ConnectionPhase.FAILED,
+                                statusText = if (isEn) "Connection failed" else "اتصال ناموفق",
+                                subStatusText = failure,
+                                latencyMs = 0L,
+                                canCancel = false,
+                                isBusy = false
+                            )
+                        }
+                        requestTileRefresh()
+                        stopForegroundAndSelf()
+                        return@launch
+                    }
+
+                    if (activeId != "smart-tunnel") {
+                        activeLabel = winningStrategy.shortLabel
+                        activeId = winningStrategy.id
+                        if (curSettings.smartHybridTunnelEnabled && (telegramActive || aiOrSpotifySelected)) {
+                            _uiState.update {
+                                it.copy(subStatusText = if (isEn) "Attaching WARP / Fallback for Telegram & AI..." else "اتصال تونل نامحدود برای تلگرام و AI...")
+                            }
+                            val tRes = SmartTunnelManager.startSmartTunnel(
+                                nativeLibDir = applicationInfo.nativeLibraryDir,
+                                cacheDir = cacheDir,
+                                settings = curSettings,
+                                profile = activeIsp,
+                                bootstrapSocksPort = LOCAL_SOCKS_PORT,
+                                runner = smartTunnelXray,
+                                datagramProtector = { protect(it) },
+                                socketProtector = { protect(it) }
+                            )
+                            curSettings = tRes.updatedSettings
+                            if (tRes.success) {
+                                relay.setSecondaryTunnelPort(tRes.tunnelPort)
+                                activeLabel = "${winningStrategy.shortLabel} + ${tRes.modeLabel}"
+                            }
+                        }
+                        val updatedSettings = if (isCellular) {
+                            curSettings.copy(lastWorkingCellularStrategy = winningStrategy.id)
+                        } else {
+                            curSettings.copy(lastWorkingWifiStrategy = winningStrategy.id)
+                        }
+                        store.saveSettings(updatedSettings)
+                    }
                 }
-                store.saveSettings(updatedSettings)
 
                 startVpnTunnel(settings.allAppsMode, targetPackages)
                 recordRelayDiagnostics(relay)
@@ -285,8 +500,8 @@ class BeshkanVpnService : VpnService() {
                         statusText = if (isEn) "Connected" else "متصل",
                         subStatusText = if (isEn) "Direct DPI bypass active \u2022 No VPN" else "عبور مستقیم فعال \u2022 بدون VPN",
                         latencyMs = latency,
-                        activeStrategyShort = winningStrategy.shortLabel,
-                        activeStrategyId = winningStrategy.id,
+                        activeStrategyShort = activeLabel,
+                        activeStrategyId = activeId,
                         networkLabel = networkLabel,
                         isCellular = isCellular,
                         canCancel = false,
@@ -295,11 +510,11 @@ class BeshkanVpnService : VpnService() {
                 }
                 updateNotification(
                     "Connected \u2022 $latency ms",
-                    "${winningStrategy.shortLabel} \u2022 $networkLabel",
+                    "$activeLabel \u2022 $networkLabel",
                     includeDisconnect = true
                 )
                 requestTileRefresh()
-                startBackgroundPing(winningStrategy.shortLabel, networkLabel, settings.discordEnabled)
+                startBackgroundPing(activeLabel, networkLabel, settings.discordEnabled)
             } catch (_: CancellationException) {
                 stopEnginesSync()
                 _uiState.update {
@@ -555,6 +770,8 @@ class BeshkanVpnService : VpnService() {
         tunFd = null
         socksRelay?.stop()
         socksRelay = null
+        xrayRunner.stop()
+        smartTunnelXray.stop()
         stopByeDpiSync()
     }
 
@@ -642,7 +859,7 @@ class BeshkanVpnService : VpnService() {
         const val ACTION_DISCONNECT = "com.beshkan.app.DISCONNECT"
         const val ACTION_CANCEL = "com.beshkan.app.CANCEL"
 
-        private const val LOCAL_SOCKS_PORT = 1080
+        const val LOCAL_SOCKS_PORT = 1080
         private const val TUN_MTU = 1400
         private const val TUN_IPV4 = "198.18.0.1"
         private const val TUN_IPV6 = "fc00::1"

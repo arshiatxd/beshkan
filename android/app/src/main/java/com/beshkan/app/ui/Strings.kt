@@ -7,7 +7,34 @@ class BeshkanStrings(val isEn: Boolean) {
     val navConnect get() = t("اتصال", "Connect")
     val navGames get() = t("بازی‌ها", "Games")
     val navSocial get() = t("اجتماعی", "Social")
+    val navConfigs get() = t("کانفیگ‌ها", "Configs")
     val navSettings get() = t("تنظیمات", "Settings")
+
+    val configsTitle get() = t("مدیریت کانفیگ‌ها (Proxy / V2Ray)", "Configs (Proxy / V2Ray)")
+    val useCustomConfigs get() = t("استفاده از کانفیگ به‌جای ByeDPI", "Use Custom Configs instead of ByeDPI")
+    val autoSwitchConfigs get() = t("سوییچ خودکار بین کانفیگ‌ها در صورت خطا", "Auto-switch configs on failure")
+    val autoSwitchHint get() = t("در صورت قطع یا عدم اتصال، کانفیگ‌های بعدی به‌ترتیب تست می‌شوند و اگر هیچ‌کدام وصل نشدند خطا نمایش داده می‌شود.", "Tries next configs sequentially if one fails; shows an error if none connect.")
+    val addPasteConfig get() = t("+ افزودن / پیست", "+ Add / Paste")
+    val importConfigFile get() = t("ایمپورت فایل", "Import File")
+    val pasteConfigHint get() = t("یک یا چند لینک vless://، vmess://، trojan://، ss://، socks5://، http://، Base64 یا JSON را اینجا پیست کنید", "Paste one or more vless://, vmess://, trojan://, ss://, socks5://, http://, Base64 or JSON configs")
+    val testBtn get() = t("تست", "Test")
+    val activeBadge get() = t("فعال", "Active")
+    val testingConfig get() = t("در حال تست...", "Testing...")
+    val noConfigsAdded get() = t("هنوز کانفیگی اضافه نشده است. یک لینک یا فایل وارد کنید.", "No configs added yet. Paste a link or import a file.")
+    val configAddedCount get() = t("کانفیگ اضافه شد", "configs added")
+    val configModeLabel get() = t("کانفیگ", "Config")
+    val qrTooLarge get() = t("حجم کانفیگ‌ها از ظرفیت QR بیشتر است؛ از «کپی کد» یا «ذخیره JSON» استفاده کنید.", "Too many configs for QR; use Copy Code or Save JSON.")
+    val allConfigsFailed get() = t("هیچ‌یک از کانفیگ‌ها متصل نشدند", "None of the configs could connect")
+    val ispLabel get() = t("اپراتور:", "ISP:")
+    val ispAuto get() = t("خودکار", "Auto")
+    val ispPickerTitle get() = t("انتخاب اپراتور اینترنت (ISP)", "Select Internet Provider (ISP)")
+    val smartTunnelTitle get() = t("تونل هوشمند تلگرام و AI (WARP + Fallback)", "Smart Unlimited Tunnel (WARP + Fallback)")
+    val smartHybridToggle get() = t("Smart Hybrid (تلگرام و AI از تونل، بقیه مستقیم)", "Smart Hybrid (Telegram/AI via tunnel, rest direct)")
+    val autoFailoverToggle get() = t("انتقال خودکار سرویس‌های مسدود به تونل", "Auto-failover blocked services to tunnel")
+    val publicFallbackToggle get() = t("فید پشتیبان عمومی (VLESS TCP-443 / MTProto)", "Public TCP-443 / MTProto fallback feed")
+    val scanWarpBtn get() = t("اسکن IP تمیز WARP", "Scan WARP IP")
+    val fetchMtprotoBtn get() = t("پروکسی زنده تلگرام", "Live MTProto")
+    val openInTelegram get() = t("اتصال", "Open")
 
     val ready get() = t("آماده اتصال", "Ready to connect")
     val readySub get() = t("ترافیک مستقیم است • بدون VPN", "Traffic is direct • No VPN")
@@ -118,12 +145,14 @@ class BeshkanStrings(val isEn: Boolean) {
         "• Zero Telemetry: No analytics or personal data is ever collected or sent.",
         "• Local VpnService: Traffic is processed only on your phone — zero external VPN servers.",
         "• Smart Split-Tunnel: Only Discord, browsers (optional), and your selected apps enter the tunnel; Iranian banking and local apps stay direct.",
-        "• Offline QR Sync: Desktop-to-Android transfer uses compressed local QR/JSON with zero cloud storage."
+        "• Offline QR Sync: Desktop-to-Android transfer uses compressed local QR/JSON with zero cloud storage.",
+        "• Smart Hybrid & ISP: Optional ISP detection (SIM MCC/MNC or ASN), free Cloudflare WARP key registration, and toggleable public MTProto/VLESS fallback feeds in Configs."
     ) else listOf(
         "• عدم ثبت گزارش (Zero Telemetry): هیچ آماری از فعالیت شما جمع‌آوری یا ارسال نمی‌شود.",
         "• VpnService محلی: تمام پردازش‌ها روی خود گوشی انجام می‌شود و هیچ سرور واسطی وجود ندارد.",
         "• تفکیک هوشمند برنامه‌ها: فقط دیسکورد، مرورگرها (اختیاری) و برنامه‌های انتخابی از تونل عبور می‌کنند؛ اپ‌های بانکی و ایرانی کاملاً مستقیم‌اند.",
-        "• همگام‌سازی آفلاین: انتقال تنظیمات بین ویندوز و اندروید فقط با QR/JSON محلی و بدون سرور ابری انجام می‌شود."
+        "• همگام‌سازی آفلاین: انتقال تنظیمات بین ویندوز و اندروید فقط با QR/JSON محلی و بدون سرور ابری انجام می‌شود.",
+        "• تونل هوشمند و اپراتور: تشخیص اختیاری اپراتور (سیم‌کارت/ASN)، ثبت کلید رایگان Cloudflare WARP و فیدهای عمومی قابل خاموش‌کردن MTProto/VLESS در تب کانفیگ‌ها."
     )
     val gotIt get() = t("متوجه شدم", "Got it")
     val gamesFound get() = t("بازی یافت شد", "games found")

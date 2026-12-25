@@ -160,6 +160,44 @@ public static class SettingsStore
             }
             s.SelectedSocialIds = sanitizedIds;
         }
+
+        s.ActiveProxyId ??= string.Empty;
+        if (s.ProxyConfigs == null)
+        {
+            s.ProxyConfigs = new List<ProxyConfigEntry>();
+        }
+        else
+        {
+            var seenUris = new HashSet<string>(StringComparer.Ordinal);
+            var cleanConfigs = new List<ProxyConfigEntry>(s.ProxyConfigs.Count);
+            foreach (var cfg in s.ProxyConfigs)
+            {
+                if (cfg == null || string.IsNullOrWhiteSpace(cfg.Id) || string.IsNullOrWhiteSpace(cfg.UriOrJson))
+                {
+                    continue;
+                }
+                string u = cfg.UriOrJson.Trim();
+                if (!seenUris.Add(u))
+                {
+                    continue;
+                }
+                cleanConfigs.Add(new ProxyConfigEntry
+                {
+                    Id = cfg.Id.Trim(),
+                    Name = string.IsNullOrWhiteSpace(cfg.Name) ? "Config" : cfg.Name.Trim(),
+                    ProtocolLabel = string.IsNullOrWhiteSpace(cfg.ProtocolLabel) ? "PROXY" : cfg.ProtocolLabel.Trim(),
+                    UriOrJson = u
+                });
+            }
+            s.ProxyConfigs = cleanConfigs;
+        }
+
+        s.SelectedIspId = string.IsNullOrWhiteSpace(s.SelectedIspId) ? "auto" : s.SelectedIspId.Trim().ToLowerInvariant();
+        s.WarpAccountAJson ??= string.Empty;
+        s.WarpAccountBJson ??= string.Empty;
+        s.WarpEndpointsByIsp = s.WarpEndpointsByIsp == null
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(s.WarpEndpointsByIsp, StringComparer.OrdinalIgnoreCase);
     }
 
     public static void SaveSettings(AppSettings settings, string? filePath = null)

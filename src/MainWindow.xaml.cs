@@ -26,6 +26,8 @@ public partial class MainWindow : Window
     private readonly SoundPlayerService _soundPlayer;
     private readonly UdpDesyncService _udpDesync;
     private readonly KernelShieldService _kernelShield;
+    private readonly CustomProxyService _customProxy = new();
+    private readonly CustomProxyService _smartTunnelProxy = new();
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private int _isProcessing;
     private bool _isConnected;
@@ -280,7 +282,7 @@ public partial class MainWindow : Window
         bool hasSelectedGameDomains = selectedGames.Any(g => g.Domains != null && g.Domains.Count > 0);
         bool hasSelectedSocialDomains = selectedSocial.Any(s => s.Domains != null && s.Domains.Count > 0);
 
-        if (!_settings.DiscordEnabled && !hasSelectedGameDomains && !hasSelectedSocialDomains)
+        if (!_settings.CustomProxyEnabled && !_settings.DiscordEnabled && !hasSelectedGameDomains && !hasSelectedSocialDomains)
         {
             SetUiFailedState(selectedGames.Count == 0
                 ? T("برای اتصال، دیسکورد را روشن کنید یا یک بازی / برنامه / API انتخاب نمایید.", "Enable Discord or select a game, app, or API to connect.")
@@ -294,11 +296,20 @@ public partial class MainWindow : Window
         _connectCts = new CancellationTokenSource();
         var token = _connectCts.Token;
 
+        if (_settings.CustomProxyEnabled)
+        {
+            await StartCustomProxyTunnelAsync(selectedGames, selectedSocial, token);
+            return;
+        }
+
         try
         {
             var activeDomains = await Task.Run(() =>
             {
                 _socksRelay.BackendPort = 0;
+                _socksRelay.SecondaryTunnelPort = 0;
+                _socksRelay.ClearTunnelFailoverHosts();
+                _socksRelay.AutoFailoverToSecondary = _settings.AutoFailoverToTunnel;
                 StopProcessesAndDriverSync();
                 _socksRelay.Stop();
                 _dnsService.ClearCache();
@@ -322,6 +333,12 @@ public partial class MainWindow : Window
             }, token);
 
             token.ThrowIfCancellationRequested();
+
+            var activeIsp = string.Equals(_settings.SelectedIspId, "auto", StringComparison.OrdinalIgnoreCase)
+                ? await IspProfileService.DetectIspAsync(token)
+                : IspProfileService.GetProfile(_settings.SelectedIspId);
+            UpdateIspBadgeUi(activeIsp);
+            _dnsService.SetPreferredAntiSanctionDns(activeIsp.PreferredAntiSanctionDns);
 
             if (activeDomains.Count == 0)
             {
@@ -371,8 +388,9 @@ public partial class MainWindow : Window
             }
             _dnsRedirectEndpoint = detectedDnsRedirect;
 
-            var orderedStrategies = BuildOrderedStrategies(_settings.LastWorkingStrategyName);
+            var orderedStrategies = IspProfileService.OrderStrategiesForIsp(activeIsp.Id, _settings.LastWorkingStrategyName);
             bool telegramSelected = selectedSocial.Any(s => string.Equals(s.Id, "telegram", StringComparison.OrdinalIgnoreCase));
+            bool aiOrSpotifySelected = selectedSocial.Any(s => s.Id is "chatgpt" or "gemini" or "claude" or "devapis" or "spotify");
             bool kernelActive = _kernelShield.Start(
                 _coreDir,
                 activeDomains,
@@ -525,17 +543,77 @@ public partial class MainWindow : Window
                 }
             }
 
+            if (!verified && _settings.SmartHybridTunnelEnabled && _settings.AutoFailoverToTunnel)
+            {
+                SetUiConnectingState($"{activeIsp.ShortName} \u2022 WARP / Fallback");
+                var (tOk, tPort, tLabel, tLat, tErr) = await SmartTunnelService.StartSmartTunnelAsync(
+                    _coreDir,
+                    _settings,
+                    activeIsp,
+                    null,
+                    _smartTunnelProxy,
+                    token);
+                if (tOk)
+                {
+                    _socksRelay.SecondaryTunnelPort = tPort;
+                    verified = true;
+                    latency = Math.Max(1, tLat);
+                    _activeStrategyName = $"{activeIsp.ShortName} \u2022 {tLabel}";
+                    warningDetail = null;
+                    SettingsStore.SaveSettings(_settings);
+                }
+                else
+                {
+                    failureDetail = $"{failureDetail} ({tErr})";
+                }
+            }
+
             token.ThrowIfCancellationRequested();
 
-            bool hasAlive = IsEngineAlive(_proxyProcess);
+            bool hasAlive = IsEngineAlive(_proxyProcess) || _smartTunnelProxy.IsRunning;
 
             if (verified && hasAlive)
             {
+                if (_settings.SmartHybridTunnelEnabled && !_smartTunnelProxy.IsRunning && (telegramSelected || aiOrSpotifySelected || (warningDetail != null && _settings.AutoFailoverToTunnel)))
+                {
+                    SetUiConnectingState($"{activeIsp.ShortName} \u2022 WARP / Fallback");
+                    var (tOk, tPort, tLabel, _, _) = await SmartTunnelService.StartSmartTunnelAsync(
+                        _coreDir,
+                        _settings,
+                        activeIsp,
+                        _socksRelay.BackendPort > 0 ? _socksRelay.ListenPort : null,
+                        _smartTunnelProxy,
+                        token);
+                    if (tOk)
+                    {
+                        _socksRelay.SecondaryTunnelPort = tPort;
+                        if (warningDetail != null && bestPartialSummary != null)
+                        {
+                            foreach (var app in selectedGames.Concat(selectedSocial))
+                            {
+                                if (bestPartialSummary.FailedTargets.Any(f => string.Equals(f, app.Name, StringComparison.OrdinalIgnoreCase)))
+                                {
+                                    foreach (var d in app.Domains ?? new List<string>())
+                                    {
+                                        _socksRelay.MarkHostForTunnelFailover(d);
+                                    }
+                                }
+                            }
+                            warningDetail = null;
+                        }
+                        _activeStrategyName = $"{_activeStrategyName} + {tLabel}";
+                        SettingsStore.SaveSettings(_settings);
+                    }
+                }
+
                 _isConnected = true;
-                _settings.LastWorkingStrategyName = _activeStrategyName;
+                if (IsEngineAlive(_proxyProcess))
+                {
+                    _settings.LastWorkingStrategyName = _activeStrategyName.Split(" + ")[0];
+                    AttachEngineExitWatcher(_proxyProcess!);
+                }
                 SettingsStore.SaveSettings(_settings);
 
-                AttachEngineExitWatcher(_proxyProcess!);
                 if (IsEngineAlive(_tunnelProcess))
                 {
                     AttachTunnelDriverExitWatcher(_tunnelProcess!);
@@ -1033,8 +1111,180 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task StartCustomProxyTunnelAsync(
+        IReadOnlyList<GameEntry> selectedGames,
+        IReadOnlyList<GameEntry> selectedSocial,
+        CancellationToken token)
+    {
+        try
+        {
+            var candidates = BuildOrderedProxyCandidates();
+            if (candidates.Count == 0)
+            {
+                SetUiFailedState(T(
+                    "هیچ کانفیگی اضافه نشده است. از تب «کانفیگ‌ها» حداقل یک کانفیگ وارد کنید.",
+                    "No configs added. Import at least one config in the Configs tab."));
+                return;
+            }
+
+            var activeDomains = await Task.Run(() =>
+            {
+                _socksRelay.BackendPort = 0;
+                StopProcessesAndDriverSync();
+                _socksRelay.Stop();
+                _dnsService.ClearCache();
+                SystemUtilities.CleanupLegacyArtifacts();
+
+                var domains = DomainListBuilder.BuildActiveDomains(_discordListPath, _settings.DiscordEnabled, selectedGames, selectedSocial);
+                if (_settings.DiscordEnabled)
+                {
+                    SystemUtilities.DeployDiscordBridge(_coreDir);
+                }
+                else
+                {
+                    SystemUtilities.CleanupDiscordBridge();
+                }
+                Thread.Sleep(150);
+                SystemUtilities.FlushDnsCache();
+                return domains;
+            }, token);
+
+            token.ThrowIfCancellationRequested();
+
+            try
+            {
+                await EnsureRelayListeningAsync(token);
+            }
+            catch (InvalidOperationException)
+            {
+                SetUiFailedState(T("پورت محلی 1080 توسط برنامه دیگری اشغال است.", "Local port 1080 is already in use."));
+                return;
+            }
+
+            string lastError = T("اتصال با هیچ‌کدام از کانفیگ‌ها برقرار نشد.", "Could not connect using the configured proxy.");
+            ProxyConfigEntry? connectedEntry = null;
+            long latency = 0;
+            bool usesXray = false;
+
+            foreach (var entry in candidates)
+            {
+                token.ThrowIfCancellationRequested();
+                SetUiConnectingState(entry.Name);
+
+                _customProxy.Stop();
+                _socksRelay.BackendPort = 0;
+
+                if (!ProxyUriParser.TryParse(entry.UriOrJson, out var parsed, out string parseErr) || parsed == null)
+                {
+                    lastError = $"{entry.Name}: {parseErr}";
+                    _configTestResults[entry.Id] = (false, parseErr);
+                    continue;
+                }
+
+                bool entryUsesXray = parsed.Kind == ProxyTransportKind.Xray;
+                if (entryUsesXray)
+                {
+                    int xrayPort = SocksRelayService.ReserveFreeLoopbackPort();
+                    var (ok, err) = await _customProxy.StartAsync(_coreDir, parsed, xrayPort, token);
+                    if (!ok)
+                    {
+                        lastError = $"{entry.Name}: {err}";
+                        _configTestResults[entry.Id] = (false, err);
+                        continue;
+                    }
+                    _socksRelay.ConfigureUpstream(SocksRelayService.UpstreamMode.CustomSocks5, "127.0.0.1", xrayPort);
+                }
+                else if (parsed.Kind == ProxyTransportKind.Socks5)
+                {
+                    _socksRelay.ConfigureUpstream(SocksRelayService.UpstreamMode.CustomSocks5, parsed.Host, parsed.Port, parsed.Username, parsed.Password);
+                }
+                else
+                {
+                    _socksRelay.ConfigureUpstream(SocksRelayService.UpstreamMode.CustomHttp, parsed.Host, parsed.Port, parsed.Username, parsed.Password);
+                }
+
+                bool hasVerifyTargets = _settings.DiscordEnabled
+                    || selectedGames.Any(g => g.Domains != null && g.Domains.Count > 0)
+                    || selectedSocial.Any(s => s.Domains != null && s.Domains.Count > 0);
+                bool verOk;
+                long verLatency;
+                string verErr;
+                if (hasVerifyTargets)
+                {
+                    var sum = await VerifyActiveTargetsAsync(selectedGames, selectedSocial, token);
+                    verOk = sum.PassedCount > 0;
+                    verLatency = sum.LatencyMs;
+                    verErr = sum.FailureDetail;
+                }
+                else
+                {
+                    (verOk, verLatency, verErr) = await _verifier.VerifyDiscordAsync(2, token);
+                }
+                if (verOk)
+                {
+                    connectedEntry = entry;
+                    latency = Math.Max(1, verLatency);
+                    usesXray = entryUsesXray;
+                    _configTestResults[entry.Id] = (true, $"{latency} ms");
+                    break;
+                }
+
+                lastError = $"{entry.Name}: {verErr}";
+                _configTestResults[entry.Id] = (false, verErr);
+                _customProxy.Stop();
+                _socksRelay.BackendPort = 0;
+            }
+
+            if (connectedEntry != null)
+            {
+                _isConnected = true;
+                _settings.ActiveProxyId = connectedEntry.Id;
+                _activeStrategyName = connectedEntry.Name;
+                SettingsStore.SaveSettings(_settings);
+                _ = usesXray;
+                SystemUtilities.EnablePacProxy(activeDomains);
+
+                if (_settings.SoundEnabled)
+                {
+                    _soundPlayer.PlaySnap();
+                }
+
+                SetUiConnectedState(latency, connectedEntry.Name, null);
+                RefreshConfigsList();
+                StartBackgroundPing();
+            }
+            else
+            {
+                _customProxy.Stop();
+                _socksRelay.BackendPort = 0;
+                _socksRelay.Stop();
+                await Task.Run(StopProcessesAndDriverSync);
+                RefreshConfigsList();
+                SetUiFailedState(_settings.ProxyAutoSwitch && candidates.Count > 1
+                    ? T($"همه {candidates.Count} کانفیگ ناموفق بودند. ({lastError})", $"All {candidates.Count} configs failed. ({lastError})")
+                    : lastError);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            await StopTunnelAsync();
+        }
+        catch (Exception ex)
+        {
+            _customProxy.Stop();
+            _socksRelay.BackendPort = 0;
+            _socksRelay.Stop();
+            await Task.Run(StopProcessesAndDriverSync);
+            SetUiFailedState(T($"خطا: {ex.Message}", $"Error: {ex.Message}"));
+        }
+    }
+
     private void StopProcessesAndDriverSync()
     {
+        _customProxy.Stop();
+        _smartTunnelProxy.Stop();
+        _socksRelay.SecondaryTunnelPort = 0;
+        _socksRelay.ClearTunnelFailoverHosts();
         _udpDesync.Stop();
         _kernelShield.Stop();
         StopProcess(ref _proxyProcess);
@@ -1272,7 +1522,7 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.2.1",
+            Text = "Beshkan v0.3.0",
             Icon = LoadTrayIcon(),
             Visible = true
         };
@@ -1438,6 +1688,8 @@ public partial class MainWindow : Window
         _soundPlayer.Dispose();
         _udpDesync.Dispose();
         _kernelShield.Dispose();
+        _customProxy.Dispose();
+        _smartTunnelProxy.Dispose();
         DetachWindowHook();
     }
 }

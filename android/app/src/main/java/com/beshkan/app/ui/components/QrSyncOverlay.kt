@@ -162,7 +162,7 @@ fun QrSyncOverlay(
                             modifier = Modifier.size(210.dp)
                         )
                     } else {
-                        Text(strings.syncInvalid, color = Color.DarkGray, fontFamily = font)
+                        Text(strings.qrTooLarge, color = Color.DarkGray, fontFamily = font, fontSize = 12.sp)
                     }
                 }
                 Spacer(Modifier.height(10.dp))

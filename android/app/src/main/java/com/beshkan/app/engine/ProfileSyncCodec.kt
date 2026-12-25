@@ -3,6 +3,7 @@ package com.beshkan.app.engine
 import android.graphics.Bitmap
 import android.graphics.Color
 import com.beshkan.app.model.AppSettings
+import com.beshkan.app.model.ProxyConfigEntry
 import com.beshkan.app.model.ThemeMode
 import com.beshkan.app.model.ThemePalette
 import com.google.zxing.BarcodeFormat
@@ -37,7 +38,15 @@ data class BeshkanSyncProfile(
     val discordEnabled: Boolean = true,
     val selectedGameIds: List<String> = emptyList(),
     val selectedSocialIds: List<String> = emptyList(),
-    val customDomains: List<String> = emptyList()
+    val customDomains: List<String> = emptyList(),
+    val customProxyEnabled: Boolean = false,
+    val proxyAutoSwitch: Boolean = false,
+    val activeProxyId: String = "",
+    val proxyConfigs: List<ProxyConfigEntry> = emptyList(),
+    val selectedIspId: String = "auto",
+    val smartHybridTunnelEnabled: Boolean = true,
+    val autoFailoverToTunnel: Boolean = true,
+    val publicFallbackEnabled: Boolean = true
 )
 
 object ProfileSyncCodec {
@@ -60,11 +69,32 @@ object ProfileSyncCodec {
             discordEnabled = settings.discordEnabled,
             selectedGameIds = settings.selectedGameIds.distinct(),
             selectedSocialIds = settings.selectedSocialIds.distinct(),
-            customDomains = customDomains.mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct()
+            customDomains = customDomains.mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct(),
+            customProxyEnabled = settings.customProxyEnabled,
+            proxyAutoSwitch = settings.proxyAutoSwitch,
+            activeProxyId = settings.activeProxyId,
+            proxyConfigs = settings.proxyConfigs,
+            selectedIspId = settings.selectedIspId.ifBlank { "auto" },
+            smartHybridTunnelEnabled = settings.smartHybridTunnelEnabled,
+            autoFailoverToTunnel = settings.autoFailoverToTunnel,
+            publicFallbackEnabled = settings.publicFallbackEnabled
         )
 
-    fun applyToSettings(profile: BeshkanSyncProfile, current: AppSettings): AppSettings =
-        current.copy(
+    fun applyToSettings(profile: BeshkanSyncProfile, current: AppSettings): AppSettings {
+        val merged = current.proxyConfigs.toMutableList()
+        val seenUris = merged.map { it.uriOrJson.trim() }.toMutableSet()
+        for (px in profile.proxyConfigs) {
+            val u = px.uriOrJson.trim()
+            if (u.isNotEmpty() && seenUris.add(u)) {
+                merged.add(px)
+            }
+        }
+        val nextActive = when {
+            profile.activeProxyId.isNotBlank() && merged.any { it.id == profile.activeProxyId } -> profile.activeProxyId
+            current.activeProxyId.isNotBlank() && merged.any { it.id == current.activeProxyId } -> current.activeProxyId
+            else -> merged.firstOrNull()?.id.orEmpty()
+        }
+        return current.copy(
             themeMode = profile.themeMode,
             titleBarHex = if (ThemePalette.parseHex(profile.titleBarHex) != null) profile.titleBarHex else current.titleBarHex,
             mainBackgroundHex = if (ThemePalette.parseHex(profile.mainBackgroundHex) != null) profile.mainBackgroundHex else current.mainBackgroundHex,
@@ -78,8 +108,17 @@ object ProfileSyncCodec {
             soundEnabled = profile.soundEnabled,
             discordEnabled = profile.discordEnabled,
             selectedGameIds = profile.selectedGameIds.distinct(),
-            selectedSocialIds = profile.selectedSocialIds.distinct()
+            selectedSocialIds = profile.selectedSocialIds.distinct(),
+            customProxyEnabled = profile.customProxyEnabled,
+            proxyAutoSwitch = profile.proxyAutoSwitch,
+            activeProxyId = nextActive,
+            proxyConfigs = merged,
+            selectedIspId = profile.selectedIspId.ifBlank { "auto" },
+            smartHybridTunnelEnabled = profile.smartHybridTunnelEnabled,
+            autoFailoverToTunnel = profile.autoFailoverToTunnel,
+            publicFallbackEnabled = profile.publicFallbackEnabled
         )
+    }
 
     fun toJson(profile: BeshkanSyncProfile): String {
         val o = JSONObject().apply {
@@ -105,6 +144,25 @@ object ProfileSyncCodec {
             put("g", JSONArray(profile.selectedGameIds.distinct()))
             put("s", JSONArray(profile.selectedSocialIds.distinct()))
             put("cd", JSONArray(profile.customDomains.distinct()))
+            put("ce", profile.customProxyEnabled)
+            put("as", profile.proxyAutoSwitch)
+            put("ai", profile.activeProxyId)
+            val pxArr = JSONArray()
+            for (px in profile.proxyConfigs) {
+                pxArr.put(
+                    JSONObject().apply {
+                        put("id", px.id)
+                        put("n", px.name)
+                        put("p", px.protocolLabel)
+                        put("u", px.uriOrJson)
+                    }
+                )
+            }
+            put("px", pxArr)
+            put("isp", profile.selectedIspId.ifBlank { "auto" })
+            put("hw", profile.smartHybridTunnelEnabled)
+            put("hf", profile.autoFailoverToTunnel)
+            put("pf", profile.publicFallbackEnabled)
         }
         return o.toString()
     }
@@ -178,6 +236,25 @@ object ProfileSyncCodec {
         val lang = if (o.optString("lang", "fa").equals("en", ignoreCase = true)) "en" else "fa"
         val fs = o.optDouble("fs", 1.0).toFloat()
             .takeIf { it.isFinite() && it > 0f }?.coerceIn(0.80f, 1.35f) ?: 1.0f
+        val pxArr = o.optJSONArray("px")
+        val parsedConfigs = buildList {
+            if (pxArr != null) {
+                for (i in 0 until pxArr.length()) {
+                    val item = pxArr.optJSONObject(i) ?: continue
+                    val id = item.optString("id").trim()
+                    val u = item.optString("u").trim()
+                    if (id.isEmpty() || u.isEmpty()) continue
+                    add(
+                        ProxyConfigEntry(
+                            id = id,
+                            name = item.optString("n").trim().ifEmpty { "Config" },
+                            protocolLabel = item.optString("p").trim().ifEmpty { "PROXY" },
+                            uriOrJson = u
+                        )
+                    )
+                }
+            }
+        }
         return BeshkanSyncProfile(
             version = o.optInt("v", 1),
             themeMode = tm,
@@ -194,11 +271,20 @@ object ProfileSyncCodec {
             discordEnabled = o.optBoolean("dc", true),
             selectedGameIds = listOf("g"),
             selectedSocialIds = listOf("s"),
-            customDomains = listOf("cd").mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct()
+            customDomains = listOf("cd").mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct(),
+            customProxyEnabled = o.optBoolean("ce", false),
+            proxyAutoSwitch = o.optBoolean("as", false),
+            activeProxyId = o.optString("ai", ""),
+            proxyConfigs = parsedConfigs,
+            selectedIspId = o.optString("isp", "auto").ifBlank { "auto" },
+            smartHybridTunnelEnabled = o.optBoolean("hw", true),
+            autoFailoverToTunnel = o.optBoolean("hf", true),
+            publicFallbackEnabled = o.optBoolean("pf", true)
         )
     }
 
     fun generateQrBitmap(payload: String, sizePx: Int = 560): Bitmap? {
+        if (payload.toByteArray(Charsets.UTF_8).size > 2800) return null
         return try {
             val hints = mapOf(
                 EncodeHintType.ERROR_CORRECTION to ErrorCorrectionLevel.L,

@@ -45,7 +45,7 @@ class ProfileSyncCodecTest {
 
     @Test
     fun desktopSyncVectorDecodesCleanly() {
-        val desktopVector = "BSK1:HY3LDoIwEEX_Zdw2xLaIpktAvsCdcVGhRZM-CC1EYvx3Z1jNybl3Zr6wguIMst9HD-oOB34VpTwCQyp5xeudarQVkZDiLAWRvNRtdyHquqYpW3gwcDqMoMAE1Dbh0YKfkCy6m35Fr9GnMICy2iXDYMCXeV6QRvq9ahdnHTK1stGeTiYKtrjk5WnQZ-PMOGOEyRTz225U6gdqmY_2kzNFH3Hz9wc"
+        val desktopVector = "BSK1:TZDLboMwEEX_ZdhSgnkkyKsGUhatlEhNdlUWLphHCxhhkxJF_HvHBNrICx_fmXvt8Q0uQIkJqp62BOgHGOTF8VwbTCSPrEk4UYjqWpPjOhvX0eQG4S4ONMVxFHk7OJtQsSYHCrxBOZMYahEfKUPtxApRM9RlkwLNWCW5CSleqboeKdd3X1glOtYo3aU4q3Wk1IWr6FX_yVFXvOJ5hyWstEKV2VU3Janu4gOr24pbiZicCV_CmfyjEp_SDk96gnZA0w3K9C4RlBrEvUj5VpeRj4fo7ejjoceDFMm39OlqRZyNZeMilNiBHRh3x2j-ZzkPWeGcdXo_vG73c5bqxBdrMKtlUj6rznp4O_U817g7RxyjlNpdJyVai59lkCJbqM3m7xx_AQ"
         val decoded = ProfileSyncCodec.decode(desktopVector)
         assertNotNull(decoded)
         assertEquals(ThemeMode.DARK, decoded!!.themeMode)
@@ -55,6 +55,16 @@ class ProfileSyncCodecTest {
         assertEquals(listOf("valorant", "steam"), decoded.selectedGameIds)
         assertEquals(listOf("youtube", "telegram", "spotify"), decoded.selectedSocialIds)
         assertEquals(listOf("example.com"), decoded.customDomains)
+        assertTrue(decoded.customProxyEnabled)
+        assertTrue(decoded.proxyAutoSwitch)
+        assertEquals("px-2", decoded.activeProxyId)
+        assertEquals(2, decoded.proxyConfigs.size)
+        assertEquals("SOCKS5", decoded.proxyConfigs[0].protocolLabel)
+        assertEquals("NodeB", decoded.proxyConfigs[1].name)
+        assertEquals("mci", decoded.selectedIspId)
+        assertTrue(decoded.smartHybridTunnelEnabled)
+        assertTrue(decoded.autoFailoverToTunnel)
+        assertTrue(!decoded.publicFallbackEnabled)
     }
 
     @Test
@@ -66,5 +76,8 @@ class ProfileSyncCodecTest {
         assertTrue(fresh.discordEnabled)
         assertTrue(fresh.selectedGameIds.isEmpty())
         assertTrue(fresh.selectedSocialIds.isEmpty())
+        assertTrue(!fresh.customProxyEnabled)
+        assertTrue(!fresh.proxyAutoSwitch)
+        assertTrue(fresh.proxyConfigs.isEmpty())
     }
 }

@@ -20,7 +20,8 @@ class UdpVoiceRelay(
     private val telegramActiveProvider: () -> Boolean,
     private val quicDecoy: ByteArray,
     private val stunDecoy: ByteArray,
-    private val dtlsDecoy: ByteArray
+    private val dtlsDecoy: ByteArray,
+    private val skipQuicDropProvider: () -> Boolean = { false }
 ) {
     private data class FlowKey(val dstHost: String, val dstPort: Int, val srcPort: Int)
     private data class FlowState(var lastDesyncMs: Long, var stunCount: Int, var dtlsDesynced: Boolean, var expiresAtMs: Long)
@@ -74,7 +75,7 @@ class UdpVoiceRelay(
             return
         }
 
-        if (shouldDropQuic(parsed.dstHost, parsed.dstPort, payload)) {
+        if (!skipQuicDropProvider() && shouldDropQuic(parsed.dstHost, parsed.dstPort, payload)) {
             return
         }
 

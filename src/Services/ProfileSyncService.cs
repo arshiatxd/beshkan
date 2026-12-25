@@ -10,6 +10,14 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Beshkan.Models;
 
+public sealed class SyncProxyItem
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("n")] public string Name { get; set; } = string.Empty;
+    [JsonPropertyName("p")] public string ProtocolLabel { get; set; } = string.Empty;
+    [JsonPropertyName("u")] public string UriOrJson { get; set; } = string.Empty;
+}
+
 public sealed class BeshkanSyncProfile
 {
     [JsonPropertyName("v")] public int Version { get; set; } = 1;
@@ -23,6 +31,14 @@ public sealed class BeshkanSyncProfile
     [JsonPropertyName("g")] public List<string> SelectedGameIds { get; set; } = new();
     [JsonPropertyName("s")] public List<string> SelectedSocialIds { get; set; } = new();
     [JsonPropertyName("cd")] public List<string> CustomDomains { get; set; } = new();
+    [JsonPropertyName("ce")] public bool CustomProxyEnabled { get; set; }
+    [JsonPropertyName("as")] public bool ProxyAutoSwitch { get; set; }
+    [JsonPropertyName("ai")] public string ActiveProxyId { get; set; } = string.Empty;
+    [JsonPropertyName("px")] public List<SyncProxyItem> ProxyConfigs { get; set; } = new();
+    [JsonPropertyName("isp")] public string SelectedIspId { get; set; } = "auto";
+    [JsonPropertyName("hw")] public bool SmartHybridTunnelEnabled { get; set; } = true;
+    [JsonPropertyName("hf")] public bool AutoFailoverToTunnel { get; set; } = true;
+    [JsonPropertyName("pf")] public bool PublicFallbackEnabled { get; set; } = true;
 }
 
 public static class ProfileSyncService
@@ -83,7 +99,24 @@ public static class ProfileSyncService
             DiscordEnabled = settings.DiscordEnabled,
             SelectedGameIds = (settings.SelectedGameIds ?? new List<string>()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
             SelectedSocialIds = (settings.SelectedSocialIds ?? new List<string>()).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-            CustomDomains = domains
+            CustomDomains = domains,
+            CustomProxyEnabled = settings.CustomProxyEnabled,
+            ProxyAutoSwitch = settings.ProxyAutoSwitch,
+            ActiveProxyId = settings.ActiveProxyId ?? string.Empty,
+            ProxyConfigs = (settings.ProxyConfigs ?? new List<ProxyConfigEntry>())
+                .Where(p => !string.IsNullOrWhiteSpace(p.Id) && !string.IsNullOrWhiteSpace(p.UriOrJson))
+                .Select(p => new SyncProxyItem
+                {
+                    Id = p.Id,
+                    Name = string.IsNullOrWhiteSpace(p.Name) ? "Config" : p.Name,
+                    ProtocolLabel = string.IsNullOrWhiteSpace(p.ProtocolLabel) ? "PROXY" : p.ProtocolLabel,
+                    UriOrJson = p.UriOrJson
+                })
+                .ToList(),
+            SelectedIspId = string.IsNullOrWhiteSpace(settings.SelectedIspId) ? "auto" : settings.SelectedIspId.Trim().ToLowerInvariant(),
+            SmartHybridTunnelEnabled = settings.SmartHybridTunnelEnabled,
+            AutoFailoverToTunnel = settings.AutoFailoverToTunnel,
+            PublicFallbackEnabled = settings.PublicFallbackEnabled
         };
     }
 
@@ -155,6 +188,9 @@ public static class ProfileSyncService
             profile.SelectedGameIds ??= new List<string>();
             profile.SelectedSocialIds ??= new List<string>();
             profile.CustomDomains ??= new List<string>();
+            profile.ActiveProxyId ??= string.Empty;
+            profile.ProxyConfigs ??= new List<SyncProxyItem>();
+            profile.SelectedIspId = string.IsNullOrWhiteSpace(profile.SelectedIspId) ? "auto" : profile.SelectedIspId.Trim().ToLowerInvariant();
             return profile;
         }
         catch
@@ -191,5 +227,40 @@ public static class ProfileSyncService
         target.SelectedGameIds = profile.SelectedGameIds.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         target.SelectedGameId = target.SelectedGameIds.FirstOrDefault() ?? string.Empty;
         target.SelectedSocialIds = profile.SelectedSocialIds.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        target.ProxyConfigs ??= new List<ProxyConfigEntry>();
+        var seenUris = new HashSet<string>(
+            target.ProxyConfigs.Select(p => (p.UriOrJson ?? string.Empty).Trim()).Where(u => u.Length > 0),
+            StringComparer.Ordinal);
+        foreach (var px in profile.ProxyConfigs ?? new List<SyncProxyItem>())
+        {
+            string u = (px.UriOrJson ?? string.Empty).Trim();
+            string id = (px.Id ?? string.Empty).Trim();
+            if (u.Length == 0 || id.Length == 0 || !seenUris.Add(u))
+            {
+                continue;
+            }
+            target.ProxyConfigs.Add(new ProxyConfigEntry
+            {
+                Id = id,
+                Name = string.IsNullOrWhiteSpace(px.Name) ? "Config" : px.Name.Trim(),
+                ProtocolLabel = string.IsNullOrWhiteSpace(px.ProtocolLabel) ? "PROXY" : px.ProtocolLabel.Trim(),
+                UriOrJson = u
+            });
+        }
+        target.CustomProxyEnabled = profile.CustomProxyEnabled;
+        target.ProxyAutoSwitch = profile.ProxyAutoSwitch;
+        if (!string.IsNullOrWhiteSpace(profile.ActiveProxyId) && target.ProxyConfigs.Any(p => string.Equals(p.Id, profile.ActiveProxyId, StringComparison.OrdinalIgnoreCase)))
+        {
+            target.ActiveProxyId = profile.ActiveProxyId;
+        }
+        else if (string.IsNullOrWhiteSpace(target.ActiveProxyId) || !target.ProxyConfigs.Any(p => string.Equals(p.Id, target.ActiveProxyId, StringComparison.OrdinalIgnoreCase)))
+        {
+            target.ActiveProxyId = target.ProxyConfigs.FirstOrDefault()?.Id ?? string.Empty;
+        }
+        target.SelectedIspId = string.IsNullOrWhiteSpace(profile.SelectedIspId) ? "auto" : profile.SelectedIspId.Trim().ToLowerInvariant();
+        target.SmartHybridTunnelEnabled = profile.SmartHybridTunnelEnabled;
+        target.AutoFailoverToTunnel = profile.AutoFailoverToTunnel;
+        target.PublicFallbackEnabled = profile.PublicFallbackEnabled;
     }
 }

@@ -23,6 +23,13 @@ enum class ConnectionPhase {
     FAILED
 }
 
+data class ProxyConfigEntry(
+    val id: String,
+    val name: String,
+    val protocolLabel: String,
+    val uriOrJson: String
+)
+
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.LIGHT,
     val titleBarHex: String = "#0054E3",
@@ -42,7 +49,18 @@ data class AppSettings(
     val includeBrowsers: Boolean = true,
     val allAppsMode: Boolean = false,
     val lastWorkingCellularStrategy: String = "",
-    val lastWorkingWifiStrategy: String = ""
+    val lastWorkingWifiStrategy: String = "",
+    val customProxyEnabled: Boolean = false,
+    val proxyAutoSwitch: Boolean = false,
+    val activeProxyId: String = "",
+    val proxyConfigs: List<ProxyConfigEntry> = emptyList(),
+    val selectedIspId: String = "auto",
+    val smartHybridTunnelEnabled: Boolean = true,
+    val autoFailoverToTunnel: Boolean = true,
+    val publicFallbackEnabled: Boolean = true,
+    val warpAccountAJson: String = "",
+    val warpAccountBJson: String = "",
+    val warpEndpointsByIsp: Map<String, String> = emptyMap()
 )
 
 data class ThemePreset(
@@ -242,6 +260,7 @@ data class TunnelUiState(
     val latencyMs: Long = 0L,
     val activeStrategyShort: String = "Universal Multi-Split",
     val activeStrategyId: String = "",
+    val activeIspLabel: String = "",
     val networkLabel: String = "",
     val isCellular: Boolean = false,
     val canCancel: Boolean = false,

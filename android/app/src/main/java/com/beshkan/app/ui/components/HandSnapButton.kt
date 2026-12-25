@@ -1,5 +1,7 @@
 package com.beshkan.app.ui.components
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -32,6 +34,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,8 @@ import com.beshkan.app.R
 import com.beshkan.app.model.ConnectionPhase
 import com.beshkan.app.ui.theme.LocalBeshkanColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 @Composable
 fun HandSnapButton(
@@ -67,24 +73,83 @@ fun HandSnapButton(
     }
 
     var frameIndex by remember { mutableIntStateOf(0) }
+    val tiltDeg = remember { Animatable(0f) }
+    val liftDp = remember { Animatable(0f) }
+    val shakeX = remember { Animatable(0f) }
+    val waveProgress = remember { Animatable(0f) }
+
     LaunchedEffect(phase) {
-        if (phase == ConnectionPhase.CONNECTED) {
-            for (i in 0..5) {
-                frameIndex = i
-                delay(42L)
+        tiltDeg.snapTo(0f)
+        liftDp.snapTo(0f)
+        shakeX.snapTo(0f)
+        waveProgress.snapTo(0f)
+
+        when (phase) {
+            ConnectionPhase.DISCONNECTED -> {
+                frameIndex = 0
+                while (isActive) {
+                    liftDp.animateTo(-3.5f, tween(1800, easing = FastOutSlowInEasing))
+                    liftDp.animateTo(3.5f, tween(1800, easing = FastOutSlowInEasing))
+                }
             }
-            frameIndex = 5
-        } else {
-            frameIndex = 0
+            ConnectionPhase.CONNECTING -> {
+                val frameDurations = longArrayOf(340L, 190L, 175L, 175L, 175L, 285L)
+                while (isActive) {
+                    val tiltJob = launch {
+                        tiltDeg.animateTo(-4.8f, tween(300, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                        tiltDeg.animateTo(3.2f, tween(120, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
+                        tiltDeg.animateTo(0f, tween(680, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                    }
+                    val liftJob = launch {
+                        liftDp.animateTo(3.5f, tween(300, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                        liftDp.animateTo(-5.0f, tween(120, easing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1f)))
+                        liftDp.animateTo(0f, tween(680, easing = CubicBezierEasing(0.4f, 0f, 0.2f, 1f)))
+                    }
+                    for (i in frameDurations.indices) {
+                        frameIndex = i
+                        delay(frameDurations[i])
+                    }
+                    tiltJob.join()
+                    liftJob.join()
+                }
+            }
+            ConnectionPhase.CONNECTED -> {
+                frameIndex = 5
+                launch {
+                    tiltDeg.snapTo(-3.5f)
+                    tiltDeg.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    liftDp.snapTo(-5f)
+                    liftDp.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+                }
+                launch {
+                    waveProgress.snapTo(0.01f)
+                    waveProgress.animateTo(1f, tween(650, easing = FastOutSlowInEasing))
+                    waveProgress.snapTo(0f)
+                }
+            }
+            ConnectionPhase.FAILED -> {
+                frameIndex = 0
+                val steps = listOf(-8f, 8f, -6f, 6f, -3f, 3f, 0f)
+                launch {
+                    waveProgress.snapTo(0.01f)
+                    waveProgress.animateTo(1f, tween(550, easing = FastOutSlowInEasing))
+                    waveProgress.snapTo(0f)
+                }
+                for (target in steps) {
+                    shakeX.animateTo(target, tween(75))
+                }
+            }
         }
     }
 
     val pulseTransition = rememberInfiniteTransition(label = "haloPulse")
     val pulse by pulseTransition.animateFloat(
-        initialValue = 0.96f,
-        targetValue = 1.05f,
+        initialValue = 0.95f,
+        targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = FastOutSlowInEasing),
+            animation = tween(1050, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse"
@@ -109,9 +174,8 @@ fun HandSnapButton(
         else -> Color(0xFFD5D2C3)
     }
 
-    val haloScale = if (isConnecting) pulse else 1f
+    val haloScale = if (isConnecting || isConnected) pulse else 1f
     val discColor = if (colors.isDark) colors.surface else Color(0xFFF5F4EE)
-
     val handFilter = remember(colors.handSkin, colors.isDark) {
         if (colors.handSkin == Color.White && !colors.isDark) {
             null
@@ -151,6 +215,18 @@ fun HandSnapButton(
             drawCircle(color = innerHalo, radius = size.minDimension * 0.43f)
         }
 
+        if (waveProgress.value > 0f) {
+            val wp = waveProgress.value
+            val waveColor = if (isFailed) colors.statusFail else Color(0xFFF59E0B)
+            Canvas(modifier = Modifier.size(216.dp)) {
+                drawCircle(
+                    color = waveColor.copy(alpha = (1f - wp) * 0.75f),
+                    radius = size.minDimension * (0.36f + wp * 0.16f),
+                    style = Stroke(width = (3.dp.toPx()) * (1f - wp * 0.5f))
+                )
+            }
+        }
+
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -159,23 +235,21 @@ fun HandSnapButton(
                 .clip(CircleShape)
                 .background(discColor)
         ) {
-            if (isConnected) {
-                Image(
-                    painter = painterResource(R.drawable.beshkan_hand_logo),
-                    contentDescription = "Beshkan",
-                    contentScale = ContentScale.Fit,
-                    colorFilter = handFilter,
-                    modifier = Modifier.size(116.dp)
-                )
-            } else {
-                Image(
-                    painter = painterResource(frames[frameIndex]),
-                    contentDescription = "Beshkan",
-                    contentScale = ContentScale.Fit,
-                    colorFilter = handFilter,
-                    modifier = Modifier.size(108.dp)
-                )
-            }
+            val resId = if (isConnected) R.drawable.beshkan_hand_logo else frames[frameIndex]
+            Image(
+                painter = painterResource(resId),
+                contentDescription = "Beshkan",
+                contentScale = ContentScale.Fit,
+                alignment = Alignment.Center,
+                colorFilter = handFilter,
+                modifier = Modifier
+                    .size(116.dp)
+                    .graphicsLayer {
+                        translationX = shakeX.value.dp.toPx()
+                        translationY = liftDp.value.dp.toPx()
+                        rotationZ = tiltDeg.value
+                    }
+            )
         }
     }
 }

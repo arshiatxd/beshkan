@@ -54,10 +54,12 @@ fun ConnectScreen(
     strings: BeshkanStrings,
     uiState: TunnelUiState,
     discordEnabled: Boolean,
+    selectedIspLabel: String,
     selectedGames: List<ManagedAppEntry>,
     selectedSocial: List<ManagedAppEntry>,
     onToggleConnect: () -> Unit,
     onDiscordToggle: (Boolean) -> Unit,
+    onOpenIspPicker: () -> Unit,
     onOpenGamesSelector: () -> Unit,
     onOpenSocialSelector: () -> Unit
 ) {
@@ -180,7 +182,35 @@ fun ConnectScreen(
             }
         }
 
-        Spacer(Modifier.height(22.dp))
+        Spacer(Modifier.height(8.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.border, RoundedCornerShape(16.dp))
+                .clickable(enabled = !isConnecting, onClick = onOpenIspPicker)
+                .padding(horizontal = 12.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = "${strings.ispLabel} ",
+                fontFamily = font,
+                fontSize = 11.5.sp,
+                color = colors.secondaryText
+            )
+            Text(
+                text = selectedIspLabel,
+                fontFamily = FontFamily.SansSerif,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 11.5.sp,
+                color = colors.accent
+            )
+            Spacer(Modifier.width(4.dp))
+            ChevronDownIcon(color = colors.secondaryText, size = 14.dp)
+        }
+
+        Spacer(Modifier.height(16.dp))
 
         Column(
             modifier = Modifier

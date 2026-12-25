@@ -4,6 +4,7 @@ import android.content.Context
 import com.beshkan.app.model.AppSettings
 import com.beshkan.app.model.ManagedAppEntry
 import com.beshkan.app.model.NetworkProfileMode
+import com.beshkan.app.model.ProxyConfigEntry
 import com.beshkan.app.model.ThemeMode
 import com.beshkan.app.model.ThemePalette
 import org.json.JSONArray
@@ -55,7 +56,18 @@ class BeshkanStore(context: Context) {
                 includeBrowsers = o.optBoolean("includeBrowsers", true),
                 allAppsMode = o.optBoolean("allAppsMode", false),
                 lastWorkingCellularStrategy = o.optString("lastWorkingCellularStrategy", ""),
-                lastWorkingWifiStrategy = o.optString("lastWorkingWifiStrategy", "")
+                lastWorkingWifiStrategy = o.optString("lastWorkingWifiStrategy", ""),
+                customProxyEnabled = o.optBoolean("customProxyEnabled", false),
+                proxyAutoSwitch = o.optBoolean("proxyAutoSwitch", false),
+                activeProxyId = o.optString("activeProxyId", ""),
+                proxyConfigs = readProxyConfigs(o.optJSONArray("proxyConfigs")),
+                selectedIspId = o.optString("selectedIspId", "auto").ifBlank { "auto" },
+                smartHybridTunnelEnabled = o.optBoolean("smartHybridTunnelEnabled", true),
+                autoFailoverToTunnel = o.optBoolean("autoFailoverToTunnel", true),
+                publicFallbackEnabled = o.optBoolean("publicFallbackEnabled", true),
+                warpAccountAJson = o.optString("warpAccountAJson", ""),
+                warpAccountBJson = o.optString("warpAccountBJson", ""),
+                warpEndpointsByIsp = readStringMap(o.optJSONObject("warpEndpointsByIsp"))
             )
         } catch (_: Exception) {
             AppSettings()
@@ -83,6 +95,19 @@ class BeshkanStore(context: Context) {
             put("allAppsMode", settings.allAppsMode)
             put("lastWorkingCellularStrategy", settings.lastWorkingCellularStrategy)
             put("lastWorkingWifiStrategy", settings.lastWorkingWifiStrategy)
+            put("customProxyEnabled", settings.customProxyEnabled)
+            put("proxyAutoSwitch", settings.proxyAutoSwitch)
+            put("activeProxyId", settings.activeProxyId)
+            put("proxyConfigs", writeProxyConfigs(settings.proxyConfigs))
+            put("selectedIspId", settings.selectedIspId.ifBlank { "auto" })
+            put("smartHybridTunnelEnabled", settings.smartHybridTunnelEnabled)
+            put("autoFailoverToTunnel", settings.autoFailoverToTunnel)
+            put("publicFallbackEnabled", settings.publicFallbackEnabled)
+            put("warpAccountAJson", settings.warpAccountAJson)
+            put("warpAccountBJson", settings.warpAccountBJson)
+            val epObj = JSONObject()
+            settings.warpEndpointsByIsp.forEach { (k, v) -> epObj.put(k, v) }
+            put("warpEndpointsByIsp", epObj)
         }
         prefs.edit().putString(KEY_SETTINGS, o.toString()).apply()
     }
@@ -138,6 +163,49 @@ class BeshkanStore(context: Context) {
             )
         }
         prefs.edit().putString(key, arr.toString()).apply()
+    }
+
+    private fun readProxyConfigs(arr: JSONArray?): List<ProxyConfigEntry> {
+        if (arr == null) return emptyList()
+        val seen = HashSet<String>()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val id = o.optString("id").trim()
+                val uri = o.optString("uriOrJson").trim()
+                if (id.isEmpty() || uri.isEmpty() || !seen.add(uri)) continue
+                val name = o.optString("name").trim().ifEmpty { "Config" }
+                val proto = o.optString("protocolLabel").trim().ifEmpty { "PROXY" }
+                add(ProxyConfigEntry(id, name, proto, uri))
+            }
+        }
+    }
+
+    private fun writeProxyConfigs(list: List<ProxyConfigEntry>): JSONArray {
+        val arr = JSONArray()
+        for (c in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", c.id)
+                    put("name", c.name)
+                    put("protocolLabel", c.protocolLabel)
+                    put("uriOrJson", c.uriOrJson)
+                }
+            )
+        }
+        return arr
+    }
+
+    private fun readStringMap(obj: JSONObject?): Map<String, String> {
+        if (obj == null) return emptyMap()
+        val map = linkedMapOf<String, String>()
+        val keys = obj.keys()
+        while (keys.hasNext()) {
+            val k = keys.next()
+            val v = obj.optString(k, "").trim()
+            if (k.isNotBlank() && v.isNotBlank()) map[k] = v
+        }
+        return map
     }
 
     private fun readStringList(arr: JSONArray?): List<String> {

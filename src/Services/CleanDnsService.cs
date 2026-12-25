@@ -1568,6 +1568,45 @@ namespace Beshkan.Services
             }
         }
 
+        private IPEndPoint[]? _preferredAntiSanction;
+
+        public void SetPreferredAntiSanctionDns(IEnumerable<string>? preferredIps)
+        {
+            if (preferredIps == null)
+            {
+                Volatile.Write(ref _preferredAntiSanction, null);
+                return;
+            }
+            var list = new List<IPEndPoint>();
+            foreach (string raw in preferredIps)
+            {
+                if (IPAddress.TryParse(raw?.Trim(), out var ip) && ip.AddressFamily == AddressFamily.InterNetwork)
+                {
+                    list.Add(new IPEndPoint(ip, 53));
+                }
+            }
+            Volatile.Write(ref _preferredAntiSanction, list.Count > 0 ? list.ToArray() : null);
+        }
+
+        private static IPEndPoint[] OrderAntiSanctionEndpoints(IPEndPoint[] defaults, IPEndPoint[]? preferred)
+        {
+            if (preferred == null || preferred.Length == 0)
+            {
+                return defaults;
+            }
+            var ordered = new List<IPEndPoint>(defaults.Length + preferred.Length);
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var ep in preferred)
+            {
+                if (seen.Add(ep.Address.ToString())) ordered.Add(ep);
+            }
+            foreach (var ep in defaults)
+            {
+                if (seen.Add(ep.Address.ToString())) ordered.Add(ep);
+            }
+            return ordered.ToArray();
+        }
+
         public async Task<bool> ProbeAntiSanctionDnsAsync(CancellationToken token)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
@@ -1575,18 +1614,22 @@ namespace Beshkan.Services
             using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
             probeCts.CancelAfter(TimeSpan.FromMilliseconds(1100));
 
-            var gamingTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(GamingAntiSanctionEndpoints.Length);
+            var preferred = Volatile.Read(ref _preferredAntiSanction);
+            var gamingList = OrderAntiSanctionEndpoints(GamingAntiSanctionEndpoints, preferred);
+            var generalList = OrderAntiSanctionEndpoints(GeneralAntiSanctionEndpoints, preferred);
+
+            var gamingTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(gamingList.Length);
             ushort gamingId = (ushort)(((uint)Interlocked.Increment(ref _dnsQueryId) & 0xFFFFu) | 1u);
             byte[] gamingQuery = BuildDnsQuery("store.epicgames.com", gamingId);
-            foreach (var ep in GamingAntiSanctionEndpoints)
+            foreach (var ep in gamingList)
             {
                 gamingTasks.Add(ProbeSingleAntiSanctionUdpAsync(ep, gamingQuery, gamingId, probeCts.Token));
             }
 
-            var generalTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(GeneralAntiSanctionEndpoints.Length);
+            var generalTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(generalList.Length);
             ushort generalId = (ushort)(((uint)Interlocked.Increment(ref _dnsQueryId) & 0xFFFFu) | 1u);
             byte[] generalQuery = BuildDnsQuery("api.openai.com", generalId);
-            foreach (var ep in GeneralAntiSanctionEndpoints)
+            foreach (var ep in generalList)
             {
                 generalTasks.Add(ProbeSingleAntiSanctionUdpAsync(ep, generalQuery, generalId, probeCts.Token));
             }
