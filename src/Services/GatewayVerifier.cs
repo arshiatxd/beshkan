@@ -19,7 +19,7 @@ namespace Beshkan.Services
         private const string GatewayUrl = "https://discord.com/api/v9/gateway";
         private const string UpdaterProbeUrl = "https://stable.dl2.discordapp.net/";
         private const string FallbackUpdaterIp = "34.126.226.51";
-        private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Beshkan/0.1.1";
+        private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Beshkan/0.2.0";
         private static readonly string[] FallbackCloudflareEdges =
         {
             "162.159.135.232",
@@ -253,6 +253,44 @@ namespace Beshkan.Services
                 return (false, 0, webLatency > 0
                     ? "Telegram DC nodes unreachable (149.154.* filtered)"
                     : "Telegram unreachable (149.154.* / ISP filtered)");
+            }
+
+            if (id == "youtube")
+            {
+                var webTask = ProbeFirstReachableAsync(new[] { "www.youtube.com", "m.youtube.com", "youtu.be" }, token);
+                var mediaTask = ProbeFirstReachableAsync(new[] { "i.ytimg.com", "youtubei.googleapis.com", "yt3.ggpht.com" }, token);
+                await Task.WhenAll(webTask, mediaTask).ConfigureAwait(false);
+
+                long webLatency = webTask.Result.LatencyMs;
+                long mediaLatency = mediaTask.Result.LatencyMs;
+
+                if (webLatency > 0 && mediaLatency > 0)
+                {
+                    return (true, Math.Min(webLatency, mediaLatency), "YouTube Web and Media CDNs verified");
+                }
+
+                return (false, 0, webLatency > 0
+                    ? "YouTube media CDN unreachable (ytimg / googleapis filtered)"
+                    : "YouTube unreachable (network filtered)");
+            }
+
+            if (id == "instagram")
+            {
+                var webTask = ProbeFirstReachableAsync(new[] { "www.instagram.com", "i.instagram.com" }, token);
+                var cdnTask = ProbeFirstReachableAsync(new[] { "static.cdninstagram.com", "scontent.cdninstagram.com" }, token);
+                await Task.WhenAll(webTask, cdnTask).ConfigureAwait(false);
+
+                long webLatency = webTask.Result.LatencyMs;
+                long cdnLatency = cdnTask.Result.LatencyMs;
+
+                if (webLatency > 0 && cdnLatency > 0)
+                {
+                    return (true, Math.Min(webLatency, cdnLatency), "Instagram Web and CDN verified");
+                }
+
+                return (false, 0, webLatency > 0
+                    ? "Instagram CDN unreachable (cdninstagram.com filtered)"
+                    : "Instagram unreachable (network filtered)");
             }
 
             return await VerifyGameDomainsAsync(socialApp.Domains, 2, token).ConfigureAwait(false);

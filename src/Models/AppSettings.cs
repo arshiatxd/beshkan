@@ -21,7 +21,9 @@ public sealed class AppSettings
     public bool DiscordEnabled { get; set; } = true;
     public string Language { get; set; } = "fa";
     public double FontScale { get; set; } = 1.0;
+    public string FontFamilyName { get; set; } = string.Empty;
     public string SelectedGameId { get; set; } = string.Empty;
     public List<string> SelectedGameIds { get; set; } = new();
     public List<string> SelectedSocialIds { get; set; } = new();
+    public string LastWorkingStrategyName { get; set; } = string.Empty;
 }

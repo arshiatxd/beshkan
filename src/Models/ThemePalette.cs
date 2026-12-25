@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Windows.Media;
 
-public sealed record ThemePreset(string Id, string Name, ThemeMode Mode, ThemePalette Palette);
+public sealed record ThemePreset(string Id, string Name, string EnglishName, ThemeMode Mode, ThemePalette Palette);
 
 public sealed class ThemePalette
 {
@@ -91,16 +91,16 @@ public sealed class ThemePalette
 
     public static IReadOnlyList<ThemePreset> Presets { get; } = new[]
     {
-        new ThemePreset("xp-luna", "لایت (XP Luna)", ThemeMode.Light, XpLight),
-        new ThemePreset("xp-royale", "دارک (XP Royale)", ThemeMode.Dark, XpDark),
-        new ThemePreset("xp-olive", "زیتونی XP", ThemeMode.Custom, XpOlive),
-        new ThemePreset("xp-silver", "نقره‌ای XP", ThemeMode.Custom, XpSilver),
-        new ThemePreset("xp-embedded", "آبی یخی XP", ThemeMode.Custom, XpEmbedded),
-        new ThemePreset("win98-classic", "کلاسیک 98", ThemeMode.Custom, Win98Classic),
-        new ThemePreset("xp-zune", "زون نارنجی", ThemeMode.Custom, XpZune),
-        new ThemePreset("midnight-ocean", "اقیانوس شب", ThemeMode.Custom, MidnightOcean),
-        new ThemePreset("synth-purple", "بنفش رترو", ThemeMode.Custom, SynthPurple),
-        new ThemePreset("emerald-dark", "زمرد شب", ThemeMode.Custom, EmeraldDark)
+        new ThemePreset("xp-luna", "لایت (XP Luna)", "Light (XP Luna)", ThemeMode.Light, XpLight),
+        new ThemePreset("xp-royale", "دارک (XP Royale)", "Dark (XP Royale)", ThemeMode.Dark, XpDark),
+        new ThemePreset("xp-olive", "زیتونی XP", "XP Olive", ThemeMode.Custom, XpOlive),
+        new ThemePreset("xp-silver", "نقره‌ای XP", "XP Silver", ThemeMode.Custom, XpSilver),
+        new ThemePreset("xp-embedded", "آبی یخی XP", "XP Embedded", ThemeMode.Custom, XpEmbedded),
+        new ThemePreset("win98-classic", "کلاسیک 98", "Classic 98", ThemeMode.Custom, Win98Classic),
+        new ThemePreset("xp-zune", "زون نارنجی", "Zune Orange", ThemeMode.Custom, XpZune),
+        new ThemePreset("midnight-ocean", "اقیانوس شب", "Midnight Ocean", ThemeMode.Custom, MidnightOcean),
+        new ThemePreset("synth-purple", "بنفش رترو", "Retro Purple", ThemeMode.Custom, SynthPurple),
+        new ThemePreset("emerald-dark", "زمرد شب", "Emerald Dark", ThemeMode.Custom, EmeraldDark)
     };
 
     public Color TitleBar { get; }

@@ -14,7 +14,7 @@ using Beshkan.Services;
 
 public partial class MainWindow
 {
-    private const string AppVersion = "0.1.1";
+    private const string AppVersion = "0.2.0";
 
     private UpdateService? _updateService;
     private UpdateInfo? _pendingUpdate;
@@ -68,7 +68,7 @@ public partial class MainWindow
             {
                 if (manual && !_shutdownComplete)
                 {
-                    ShowUpdateStatusOnly("شما روی آخرین نسخه بشکن هستید.");
+                    ShowUpdateStatusOnly(T("شما روی آخرین نسخه بشکن هستید.", "You are already on the latest version of Beshkan."));
                 }
                 return;
             }
@@ -92,13 +92,13 @@ public partial class MainWindow
 
     private void ShowUpdateStatusOnly(string message)
     {
-        UpdateTitleText.Text = $"بشکن نسخه v{AppVersion}";
+        UpdateTitleText.Text = T($"بشکن نسخه v{AppVersion}", $"Beshkan v{AppVersion}");
         UpdateBodyText.Text = message;
         UpdateNotesText.Text = string.Empty;
         UpdateNotesBorder.Visibility = Visibility.Collapsed;
         UpdateNowBtn.Visibility = Visibility.Collapsed;
         UpdateLaterBtn.IsEnabled = true;
-        UpdateLaterBtn.Content = "بستن";
+        UpdateLaterBtn.Content = T("بستن", "Close");
         UpdateProgressHost.Visibility = Visibility.Collapsed;
         UpdateStatusText.Visibility = Visibility.Collapsed;
         AnimateShowUpdateModal();
@@ -107,17 +107,19 @@ public partial class MainWindow
     private void ShowUpdate(UpdateInfo info)
     {
         string version = info.Version.ToString(3);
-        UpdateTitleText.Text = $"نسخه جدید بشکن (v{version}) آماده است";
-        UpdateBodyText.Text = $"نسخه فعلی شما v{AppVersion} است. نصاب در پوشه موقت سیستم (Temp) دانلود شده، برنامه پس از نصب مجدداً باز می‌شود و فایل نصاب موقت پاک خواهد شد.";
+        UpdateTitleText.Text = T($"نسخه جدید بشکن (v{version}) آماده است", $"Beshkan v{version} is available");
+        UpdateBodyText.Text = T(
+            $"نسخه فعلی شما v{AppVersion} است. نصاب در پوشه موقت سیستم (Temp) دانلود شده، برنامه پس از نصب مجدداً باز می‌شود و فایل نصاب موقت پاک خواهد شد.",
+            $"You are running v{AppVersion}. The installer downloads to your Temp folder, restarts Beshkan after updating, and removes temporary files automatically.");
         UpdateNotesText.Text = info.Notes;
         UpdateNotesBorder.Visibility = string.IsNullOrEmpty(info.Notes) ? Visibility.Collapsed : Visibility.Visible;
         UpdateNowBtn.Visibility = Visibility.Visible;
-        ResetUpdateControls("نصب آپدیت", null);
+        ResetUpdateControls(T("نصب آپدیت", "Install Update"), null);
         AnimateShowUpdateModal();
 
         if (!IsVisible)
         {
-            _trayIcon?.ShowBalloonTip(2500, "Beshkan", $"نسخه جدید v{version} برای بشکن منتشر شد.", System.Windows.Forms.ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(2500, "Beshkan", T($"نسخه جدید v{version} برای بشکن منتشر شد.", $"Beshkan v{version} is now available."), System.Windows.Forms.ToolTipIcon.Info);
         }
     }
 
@@ -152,7 +154,7 @@ public partial class MainWindow
         UpdateNowBtn.IsEnabled = true;
         UpdateNowBtn.Content = primaryLabel;
         UpdateLaterBtn.IsEnabled = true;
-        UpdateLaterBtn.Content = "بعداً";
+        UpdateLaterBtn.Content = T("بعداً", "Later");
         UpdateProgressHost.Visibility = Visibility.Collapsed;
         UpdateProgressFill.Width = 0;
         UpdateStatusText.Text = status ?? string.Empty;
@@ -162,7 +164,7 @@ public partial class MainWindow
     private async void CheckUpdateBtn_Click(object sender, RoutedEventArgs e)
     {
         CheckUpdateBtn.IsEnabled = false;
-        CheckUpdateBtn.Content = "در حال بررسی...";
+        CheckUpdateBtn.Content = T("در حال بررسی...", "Checking...");
         try
         {
             await CheckForUpdatesAsync(manual: true);
@@ -170,7 +172,7 @@ public partial class MainWindow
         finally
         {
             CheckUpdateBtn.IsEnabled = true;
-            CheckUpdateBtn.Content = "بررسی آپدیت";
+            CheckUpdateBtn.Content = T("بررسی آپدیت", "Check Updates");
         }
     }
 
@@ -183,17 +185,17 @@ public partial class MainWindow
 
         _updateDownloading = true;
         UpdateNowBtn.IsEnabled = false;
-        UpdateNowBtn.Content = "در حال دانلود...";
-        UpdateLaterBtn.Content = "لغو";
+        UpdateNowBtn.Content = T("در حال دانلود...", "Downloading...");
+        UpdateLaterBtn.Content = T("لغو", "Cancel");
         UpdateProgressFill.Width = 0;
         UpdateProgressHost.Visibility = Visibility.Visible;
         UpdateStatusText.Visibility = Visibility.Visible;
-        UpdateStatusText.Text = "در حال دانلود فایل نصاب در پوشه Temp...";
+        UpdateStatusText.Text = T("در حال دانلود فایل نصاب در پوشه Temp...", "Downloading installer to Temp folder...");
 
         var progress = new Progress<double>(fraction =>
         {
             UpdateProgressFill.Width = Math.Max(0, UpdateProgressHost.ActualWidth * fraction);
-            UpdateStatusText.Text = $"در حال دانلود نصاب... {fraction:P0}";
+            UpdateStatusText.Text = T($"در حال دانلود نصاب... {fraction:P0}", $"Downloading installer... {fraction:P0}");
         });
 
         string? installerPath = null;
@@ -208,14 +210,14 @@ public partial class MainWindow
         {
             if (!_shutdownComplete)
             {
-                ResetUpdateControls("نصب آپدیت", "دانلود لغو شد و فایل موقت پاک گردید.");
+                ResetUpdateControls(T("نصب آپدیت", "Install Update"), T("دانلود لغو شد و فایل موقت پاک گردید.", "Download canceled and temp file deleted."));
             }
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or ObjectDisposedException)
         {
             if (!_shutdownComplete)
             {
-                ResetUpdateControls("تلاش مجدد", $"خطا در دانلود: {ex.Message}");
+                ResetUpdateControls(T("تلاش مجدد", "Retry"), T($"خطا در دانلود: {ex.Message}", $"Download error: {ex.Message}"));
             }
         }
         finally
@@ -256,7 +258,7 @@ public partial class MainWindow
         UpdateNowBtn.IsEnabled = false;
         UpdateLaterBtn.IsEnabled = false;
         UpdateStatusText.Visibility = Visibility.Visible;
-        UpdateStatusText.Text = "در حال اجرای نصاب و به‌روزرسانی...";
+        UpdateStatusText.Text = T("در حال اجرای نصاب و به‌روزرسانی...", "Launching installer...");
 
         try
         {
@@ -269,13 +271,13 @@ public partial class MainWindow
 
             if (Process.Start(startInfo) == null)
             {
-                throw new InvalidOperationException("فایل نصاب اجرا نشد.");
+                throw new InvalidOperationException(T("فایل نصاب اجرا نشد.", "Installer process could not be started."));
             }
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or FileNotFoundException)
         {
             UpdateService.TryDeleteFile(installerPath);
-            ResetUpdateControls("تلاش مجدد", $"خطا در اجرای نصاب: {ex.Message}");
+            ResetUpdateControls(T("تلاش مجدد", "Retry"), T($"خطا در اجرای نصاب: {ex.Message}", $"Installer launch error: {ex.Message}"));
             return;
         }
 

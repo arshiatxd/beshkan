@@ -650,7 +650,7 @@ public static partial class GameAnalyzerService
             || lower.Contains("\\xboxgames\\");
     }
 
-    public static GameAnalysisResult AnalyzeGameSource(string inputPath, bool isSocialMode = false)
+    public static GameAnalysisResult AnalyzeGameSource(string inputPath, bool isSocialMode = false, bool isEnglish = false)
     {
         var shortcut = ResolveShortcut(inputPath);
         string resolvedExe = shortcut?.TargetExecutable ?? string.Empty;
@@ -727,21 +727,21 @@ public static partial class GameAnalyzerService
 
         if (matchedPreset != null)
         {
-            AddDomainList(matchedPreset.Domains, $"تطبیق با پروفایل آماده {matchedPreset.Name}", filterVendorNoise: false);
+            AddDomainList(matchedPreset.Domains, isEnglish ? $"Matched preset {matchedPreset.Name}" : $"تطبیق با پروفایل آماده {matchedPreset.Name}", filterVendorNoise: false);
         }
 
         if (!string.IsNullOrWhiteSpace(searchDir) && Directory.Exists(searchDir))
         {
-            InspectDirectorySdkSignals(searchDir, AddDomains);
+            InspectDirectorySdkSignals(searchDir, AddDomains, isEnglish);
             if (matchedPreset == null && domains.Count < 10)
             {
-                InspectNearbyConfigFiles(searchDir, AddDomains);
+                InspectNearbyConfigFiles(searchDir, AddDomains, isEnglish);
             }
         }
 
         if (domains.Count < 2 && !string.IsNullOrWhiteSpace(resolvedExe) && File.Exists(resolvedExe))
         {
-            InspectSmallExecutableUrls(resolvedExe, AddDomains);
+            InspectSmallExecutableUrls(resolvedExe, AddDomains, isEnglish);
         }
 
         if (domains.Count > 12)
@@ -749,8 +749,8 @@ public static partial class GameAnalyzerService
             domains = domains.Take(12).ToList();
         }
 
-        string suggestedName = matchedPreset?.Name ?? InferFriendlyName(resolvedExe, shortcutName, versionInfo, isSocialMode);
-        string summary = BuildSummaryMessage(matchedPreset, domains.Count, signals, isSocialMode);
+        string suggestedName = matchedPreset?.Name ?? InferFriendlyName(resolvedExe, shortcutName, versionInfo, isSocialMode, isEnglish);
+        string summary = BuildSummaryMessage(matchedPreset, domains.Count, signals, isSocialMode, isEnglish);
 
         return new GameAnalysisResult(
             suggestedName,
@@ -800,7 +800,7 @@ public static partial class GameAnalyzerService
         return null;
     }
 
-    internal static string InferFriendlyName(string? exePath, string? shortcutName, FileVersionInfo? versionInfo, bool isSocialMode = false)
+    internal static string InferFriendlyName(string? exePath, string? shortcutName, FileVersionInfo? versionInfo, bool isSocialMode = false, bool isEnglish = false)
     {
         if (!string.IsNullOrWhiteSpace(shortcutName))
         {
@@ -843,7 +843,9 @@ public static partial class GameAnalyzerService
             }
         }
 
-        return isSocialMode ? "برنامه دلخواه" : "بازی دلخواه";
+        return isEnglish
+            ? (isSocialMode ? "Custom App" : "Custom Game")
+            : (isSocialMode ? "برنامه دلخواه" : "بازی دلخواه");
     }
 
     private static string CleanExecutableStem(string raw)
@@ -886,7 +888,7 @@ public static partial class GameAnalyzerService
         return null;
     }
 
-    private static void InspectDirectorySdkSignals(string exeDir, Action<IEnumerable<string>, string> addDomains)
+    private static void InspectDirectorySdkSignals(string exeDir, Action<IEnumerable<string>, string> addDomains, bool isEnglish)
     {
         var dirsToCheck = new List<string> { exeDir };
         string? parent = Path.GetDirectoryName(exeDir);
@@ -909,45 +911,45 @@ public static partial class GameAnalyzerService
                 if (Directory.EnumerateFiles(dir, "steam_api*.dll", SearchOption.TopDirectoryOnly).Any() ||
                     File.Exists(Path.Combine(dir, "steam_appid.txt")))
                 {
-                    addDomains(new[] { "steampowered.com", "steamcommunity.com", "steamstatic.com", "steamcontent.com" }, "کتابخانه Steamworks");
+                    addDomains(new[] { "steampowered.com", "steamcommunity.com", "steamstatic.com", "steamcontent.com" }, isEnglish ? "Steamworks SDK" : "کتابخانه Steamworks");
                 }
 
                 if (Directory.EnumerateFiles(dir, "EOSSDK*.dll", SearchOption.TopDirectoryOnly).Any())
                 {
-                    addDomains(new[] { "epicgames.com", "ol.epicgames.com" }, "سرویس آنلاین Epic");
+                    addDomains(new[] { "epicgames.com", "ol.epicgames.com" }, isEnglish ? "Epic Online Services" : "سرویس آنلاین Epic");
                 }
 
                 if (Directory.EnumerateFiles(dir, "*EasyAntiCheat*.dll", SearchOption.TopDirectoryOnly).Any() ||
                     Directory.EnumerateFiles(dir, "EasyAntiCheat*.exe", SearchOption.TopDirectoryOnly).Any() ||
                     Directory.Exists(Path.Combine(dir, "EasyAntiCheat")))
                 {
-                    addDomains(new[] { "easy.ac" }, "آنتی‌چیت EasyAntiCheat");
+                    addDomains(new[] { "easy.ac" }, isEnglish ? "EasyAntiCheat" : "آنتی‌چیت EasyAntiCheat");
                 }
 
                 if (Directory.EnumerateFiles(dir, "*BEClient*.dll", SearchOption.TopDirectoryOnly).Any() ||
                     Directory.Exists(Path.Combine(dir, "BattlEye")))
                 {
-                    addDomains(new[] { "battleye.com" }, "آنتی‌چیت BattlEye");
+                    addDomains(new[] { "battleye.com" }, isEnglish ? "BattlEye" : "آنتی‌چیت BattlEye");
                 }
 
                 if (Directory.EnumerateFiles(dir, "*PlayFab*.dll", SearchOption.TopDirectoryOnly).Any())
                 {
-                    addDomains(new[] { "playfabapi.com" }, "سرویس شبکه PlayFab");
+                    addDomains(new[] { "playfabapi.com" }, isEnglish ? "PlayFab SDK" : "سرویس شبکه PlayFab");
                 }
 
                 if (Directory.EnumerateFiles(dir, "*Photon*.dll", SearchOption.TopDirectoryOnly).Any())
                 {
-                    addDomains(new[] { "photonengine.com" }, "موتور چندنفره Photon");
+                    addDomains(new[] { "photonengine.com" }, isEnglish ? "Photon Engine" : "موتور چندنفره Photon");
                 }
 
                 if (Directory.EnumerateFiles(dir, "*vivox*.dll", SearchOption.TopDirectoryOnly).Any())
                 {
-                    addDomains(new[] { "vivox.com" }, "چت صوتی Vivox");
+                    addDomains(new[] { "vivox.com" }, isEnglish ? "Vivox Voice" : "چت صوتی Vivox");
                 }
 
                 if (Directory.EnumerateFiles(dir, "Galaxy*.dll", SearchOption.TopDirectoryOnly).Any())
                 {
-                    addDomains(new[] { "gog.com", "gogalaxy.com" }, "سرویس شبکه GOG Galaxy");
+                    addDomains(new[] { "gog.com", "gogalaxy.com" }, isEnglish ? "GOG Galaxy SDK" : "سرویس شبکه GOG Galaxy");
                 }
             }
             catch
@@ -956,7 +958,7 @@ public static partial class GameAnalyzerService
         }
     }
 
-    private static void InspectNearbyConfigFiles(string exeDir, Action<IEnumerable<string>, string> addDomains)
+    private static void InspectNearbyConfigFiles(string exeDir, Action<IEnumerable<string>, string> addDomains, bool isEnglish)
     {
         string[] patterns = { "*.ini", "*.cfg", "*.json", "*.xml", "*.yaml", "*.yml", "*.toml", "*.env" };
         var dirs = new List<string> { exeDir };
@@ -992,7 +994,7 @@ public static partial class GameAnalyzerService
                         var found = ExtractDomainsFromText(content);
                         if (found.Count > 0)
                         {
-                            addDomains(found, "فایل‌های پیکربندی برنامه");
+                            addDomains(found, isEnglish ? "App config files" : "فایل‌های پیکربندی برنامه");
                         }
                     }
                 }
@@ -1003,7 +1005,7 @@ public static partial class GameAnalyzerService
         }
     }
 
-    public static GameAnalysisResult? SmartResolveUserInput(string? rawInput, bool isSocialMode = false)
+    public static GameAnalysisResult? SmartResolveUserInput(string? rawInput, bool isSocialMode = false, bool isEnglish = false)
     {
         if (string.IsNullOrWhiteSpace(rawInput))
         {
@@ -1013,7 +1015,7 @@ public static partial class GameAnalyzerService
         string trimmed = rawInput.Trim().Trim('"');
         if (File.Exists(trimmed) || Directory.Exists(trimmed))
         {
-            return AnalyzeGameSource(trimmed, isSocialMode);
+            return AnalyzeGameSource(trimmed, isSocialMode, isEnglish);
         }
 
         var presetList = isSocialMode ? BypassCatalog.SocialPresets : BypassCatalog.GamePresets;
@@ -1027,8 +1029,10 @@ public static partial class GameAnalyzerService
                 string.Empty,
                 preset,
                 new List<string>(preset.Domains),
-                new List<string> { $"تطبیق با پروفایل آماده {preset.Name}" },
-                $"«{preset.Name}» با {preset.Domains.Count} سرور آماده شناسایی و تنظیم شد.");
+                new List<string> { isEnglish ? $"Matched preset {preset.Name}" : $"تطبیق با پروفایل آماده {preset.Name}" },
+                isEnglish
+                    ? $"\"{preset.Name}\" detected with {preset.Domains.Count} ready endpoints."
+                    : $"«{preset.Name}» با {preset.Domains.Count} سرور آماده شناسایی و تنظیم شد.");
         }
 
         string? directDomain = DomainListBuilder.NormalizeDomain(trimmed);
@@ -1041,27 +1045,31 @@ public static partial class GameAnalyzerService
                 domains.Add(apex);
             }
 
-            string friendly = InferFriendlyNameFromDomain(apex);
+            string friendly = InferFriendlyNameFromDomain(apex, isEnglish);
             return new GameAnalysisResult(
                 friendly,
                 string.Empty,
                 null,
                 domains,
-                new List<string> { "آدرس اینترنتی واردشده" },
-                $"آدرس «{string.Join("، ", domains)}» شناسایی و آماده عبور از فیلتر شد.");
+                new List<string> { isEnglish ? "Entered URL/domain" : "آدرس اینترنتی واردشده" },
+                isEnglish
+                    ? $"Detected \"{string.Join(", ", domains)}\" and ready to bypass."
+                    : $"آدرس «{string.Join("، ", domains)}» شناسایی و آماده عبور از فیلتر شد.");
         }
 
         var extracted = ExtractDomainsFromText(trimmed);
         if (extracted.Count > 0)
         {
-            string friendly = InferFriendlyNameFromDomain(extracted[0]);
+            string friendly = InferFriendlyNameFromDomain(extracted[0], isEnglish);
             return new GameAnalysisResult(
                 friendly,
                 string.Empty,
                 null,
                 extracted,
-                new List<string> { "لینک واردشده" },
-                $"تعداد {extracted.Count} دامنه از لینک واردشده استخراج و تنظیم شد.");
+                new List<string> { isEnglish ? "Entered link" : "لینک واردشده" },
+                isEnglish
+                    ? $"Extracted {extracted.Count} domain(s) from the link."
+                    : $"تعداد {extracted.Count} دامنه از لینک واردشده استخراج و تنظیم شد.");
         }
 
         return null;
@@ -1097,11 +1105,11 @@ public static partial class GameAnalyzerService
         return null;
     }
 
-    private static string InferFriendlyNameFromDomain(string domain)
+    private static string InferFriendlyNameFromDomain(string domain, bool isEnglish)
     {
         if (string.IsNullOrWhiteSpace(domain))
         {
-            return "برنامه دلخواه";
+            return isEnglish ? "Custom App" : "برنامه دلخواه";
         }
 
         string label = domain.Split('.')[0];
@@ -1113,7 +1121,7 @@ public static partial class GameAnalyzerService
         return char.ToUpperInvariant(label[0]) + label[1..];
     }
 
-    private static void InspectSmallExecutableUrls(string exePath, Action<IEnumerable<string>, string> addDomains)
+    private static void InspectSmallExecutableUrls(string exePath, Action<IEnumerable<string>, string> addDomains, bool isEnglish)
     {
         try
         {
@@ -1135,7 +1143,7 @@ public static partial class GameAnalyzerService
 
             if (found.Count > 0)
             {
-                addDomains(found.Take(6), "آدرس‌های شبکه داخل کلاینت");
+                addDomains(found.Take(6), isEnglish ? "Embedded client endpoints" : "آدرس‌های شبکه داخل کلاینت");
             }
         }
         catch
@@ -1198,8 +1206,27 @@ public static partial class GameAnalyzerService
         return lastTwo;
     }
 
-    private static string BuildSummaryMessage(GamePreset? preset, int domainCount, List<string> signals, bool isSocialMode)
+    private static string BuildSummaryMessage(GamePreset? preset, int domainCount, List<string> signals, bool isSocialMode, bool isEnglish)
     {
+        if (isEnglish)
+        {
+            if (preset != null)
+            {
+                string kindEn = isSocialMode ? "App" : "Game";
+                return $"{kindEn} \"{preset.Name}\" detected with full network settings.";
+            }
+
+            if (domainCount > 0)
+            {
+                string sourceHintEn = signals.Count > 0 ? $" ({string.Join(", ", signals)})" : string.Empty;
+                return $"Network endpoints detected automatically{sourceHintEn}.";
+            }
+
+            return isSocialMode
+                ? "App file selected! Optionally pick a platform below."
+                : "Game file selected! Optionally pick a platform below.";
+        }
+
         if (preset != null)
         {
             string kind = isSocialMode ? "شبکه اجتماعی" : "بازی";

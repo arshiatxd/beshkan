@@ -116,6 +116,10 @@ public partial class App : Application
             try
             {
                 IntPtr hWnd = FindWindowW(null, "بشکن | Beshkan");
+                if (hWnd == IntPtr.Zero)
+                {
+                    hWnd = FindWindowW(null, "Beshkan");
+                }
                 if (hWnd != IntPtr.Zero)
                 {
                     ShowWindow(hWnd, 9);

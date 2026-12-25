@@ -115,12 +115,12 @@ public sealed partial class UpdateService : IDisposable
 
             if (info.Size > 0 && received != info.Size)
             {
-                throw new IOException("حجم فایل دانلودشده با فایل نسخه مطابقت ندارد.");
+                throw new IOException("Downloaded file size does not match release metadata.");
             }
 
             if (!HasExecutableHeader(partial))
             {
-                throw new IOException("فایل دانلودشده یک نصاب معتبر ویندوز نیست.");
+                throw new IOException("Downloaded file is not a valid Windows executable.");
             }
 
             File.Move(partial, target, overwrite: true);

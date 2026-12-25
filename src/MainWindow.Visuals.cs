@@ -90,6 +90,8 @@ public partial class MainWindow : Window
         set => SetValue(IsCompactLayoutProperty, value);
     }
 
+    private int _activeViewIndex;
+    private long _lastLatencyMs;
     private ThemeSlot _activeSlot = ThemeSlot.TitleBar;
     private bool _suppressColorWheelEvent;
     private bool _suppressThemeModeEvent;
@@ -120,6 +122,10 @@ public partial class MainWindow : Window
         public string BadgeText { get; init; } = string.Empty;
         public Brush BadgeBrush { get; init; } = Brushes.Gray;
         public string DomainsSummary { get; init; } = string.Empty;
+        public FlowDirection CardFlowDirection { get; init; } = FlowDirection.RightToLeft;
+        public string SelectedBadgeText { get; init; } = "انتخاب‌شده";
+        public string EditButtonText { get; init; } = "ویرایش";
+        public string DeleteButtonText { get; init; } = "حذف";
         public Visibility DeleteVisibility { get; init; } = Visibility.Collapsed;
         public GameEntry OriginalEntry { get; init; } = null!;
 
@@ -181,6 +187,10 @@ public partial class MainWindow : Window
         public string BadgeText { get; init; } = string.Empty;
         public Brush BadgeBrush { get; init; } = Brushes.Gray;
         public string DomainsSummary { get; init; } = string.Empty;
+        public FlowDirection CardFlowDirection { get; init; } = FlowDirection.RightToLeft;
+        public string SelectedBadgeText { get; init; } = "انتخاب‌شده";
+        public string EditButtonText { get; init; } = "ویرایش";
+        public string DeleteButtonText { get; init; } = "حذف";
         public Visibility DeleteVisibility { get; init; } = Visibility.Collapsed;
         public GameEntry OriginalEntry { get; init; } = null!;
 
@@ -307,6 +317,7 @@ public partial class MainWindow : Window
 
     private void SwitchView(int index)
     {
+        _activeViewIndex = index;
         ConnectView.Visibility = index == 0 ? Visibility.Visible : Visibility.Collapsed;
         GameScanView.Visibility = index == 1 ? Visibility.Visible : Visibility.Collapsed;
         SocialScanView.Visibility = index == 2 ? Visibility.Visible : Visibility.Collapsed;
@@ -322,13 +333,7 @@ public partial class MainWindow : Window
         DrawerSocialBtn.Tag = index == 2 ? "Selected" : null;
         DrawerSettingsBtn.Tag = index == 3 ? "Selected" : null;
 
-        MobileViewTitleText.Text = index switch
-        {
-            1 => "اسکن گیم",
-            2 => "شبکه اجتماعی",
-            3 => "تنظیمات",
-            _ => "اتصال"
-        };
+        UpdateMobileViewTitle(index);
 
         CloseMobileDrawer();
 
@@ -369,8 +374,9 @@ public partial class MainWindow : Window
         SoundEnabledCheckBox.IsChecked = _settings.SoundEnabled;
         DiscordToggle.IsChecked = _settings.DiscordEnabled;
 
+        PopulateFontFamilyCombo();
         SyncLanguageAndFontControls();
-        ApplyFontScale();
+        ApplyTypography();
         ApplyLanguage(refreshLists: false);
 
         if (ThemePalette.TryParseHex(_settings.HandSkinHex, out var skinColor))
@@ -545,11 +551,11 @@ public partial class MainWindow : Window
 
             var label = new TextBlock
             {
-                Text = preset.Name,
-                FontFamily = (FontFamily)FindResource("LalezarFont"),
+                Text = IsEnglish ? preset.EnglishName : preset.Name,
                 FontSize = 11.5,
                 VerticalAlignment = VerticalAlignment.Center
             };
+            label.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
 
             var contentPanel = new StackPanel
             {
@@ -741,7 +747,8 @@ public partial class MainWindow : Window
         _isDrawerOpen = true;
         _drawerAnimVersion++;
 
-        double startX = MobileDrawerOverlay.Visibility == Visibility.Visible ? MobileDrawerTranslate.X : 220;
+        double closedX = IsEnglish ? -220 : 220;
+        double startX = MobileDrawerOverlay.Visibility == Visibility.Visible ? MobileDrawerTranslate.X : closedX;
         MobileDrawerOverlay.Visibility = Visibility.Visible;
         MobileDrawerTranslate.BeginAnimation(TranslateTransform.XProperty, null);
         MobileDrawerTranslate.X = startX;
@@ -760,6 +767,7 @@ public partial class MainWindow : Window
             return;
         }
 
+        double closedX = IsEnglish ? -220 : 220;
         _isDrawerOpen = false;
         int version = ++_drawerAnimVersion;
         double currentX = MobileDrawerTranslate.X;
@@ -767,13 +775,13 @@ public partial class MainWindow : Window
 
         if (immediate)
         {
-            MobileDrawerTranslate.X = 220;
+            MobileDrawerTranslate.X = closedX;
             MobileDrawerOverlay.Visibility = Visibility.Collapsed;
             return;
         }
 
         MobileDrawerTranslate.X = currentX;
-        var slideOut = new DoubleAnimation(220, TimeSpan.FromSeconds(0.13))
+        var slideOut = new DoubleAnimation(closedX, TimeSpan.FromSeconds(0.13))
         {
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
@@ -797,17 +805,17 @@ public partial class MainWindow : Window
 
         if (drawerMode)
         {
-            SidebarColumn.Width = new GridLength(0);
             DesktopSidebar.Visibility = Visibility.Collapsed;
             MobileHeaderBar.Visibility = Visibility.Visible;
         }
         else
         {
-            SidebarColumn.Width = new GridLength(190);
             DesktopSidebar.Visibility = Visibility.Visible;
             MobileHeaderBar.Visibility = Visibility.Collapsed;
             CloseMobileDrawer(immediate: true);
         }
+
+        ApplyShellDirection();
 
         double contentWidth = drawerMode ? Math.Max(280, winWidth - 2) : Math.Max(300, winWidth - 192);
         bool compact = contentWidth < 470;
@@ -902,7 +910,7 @@ public partial class MainWindow : Window
             Grid.SetRow(GameScanActionsPanel, 1);
             Grid.SetColumn(GameScanActionsPanel, 0);
             Grid.SetColumnSpan(GameScanActionsPanel, 2);
-            GameScanActionsPanel.HorizontalAlignment = HorizontalAlignment.Right;
+            GameScanActionsPanel.HorizontalAlignment = IsEnglish ? HorizontalAlignment.Left : HorizontalAlignment.Right;
 
             Grid.SetRow(SocialSearchContainer, 0);
             Grid.SetColumn(SocialSearchContainer, 0);
@@ -914,7 +922,7 @@ public partial class MainWindow : Window
             Grid.SetRow(SocialScanActionsPanel, 1);
             Grid.SetColumn(SocialScanActionsPanel, 0);
             Grid.SetColumnSpan(SocialScanActionsPanel, 2);
-            SocialScanActionsPanel.HorizontalAlignment = HorizontalAlignment.Right;
+            SocialScanActionsPanel.HorizontalAlignment = IsEnglish ? HorizontalAlignment.Left : HorizontalAlignment.Right;
         }
     }
 
@@ -1024,28 +1032,28 @@ public partial class MainWindow : Window
 
             if (entry.IsInstalled)
             {
-                badgeText = "نصب‌شده";
+                badgeText = T("نصب‌شده", "Installed");
                 badgeBrush = okBrush;
             }
             else if (entry.IsCustom)
             {
-                badgeText = "دستی";
+                badgeText = T("دستی", "Custom");
                 badgeBrush = warnBrush;
             }
             else
             {
-                badgeText = "پریست";
+                badgeText = T("پریست", "Preset");
                 badgeBrush = accentBrush;
             }
 
             int count = entry.Domains?.Count ?? 0;
             string summary = count == 0
-                ? "بدون شبکه اختصاصی — برای انتخاب پلتفرم، ویرایش را بزنید"
+                ? T("بدون شبکه اختصاصی — برای انتخاب پلتفرم، ویرایش را بزنید", "No domains configured — click Edit to select a platform")
                 : (entry.IsInstalled
-                    ? $"آماده اتصال همزمان ({count} سرور فعال)"
+                    ? T($"آماده اتصال همزمان ({count} سرور فعال)", $"Ready for multi-bypass ({count} endpoints)")
                     : (entry.IsCustom
-                        ? $"تنظیم‌شده ({count} سرور فعال)"
-                        : $"پریست آماده ({count} سرور فعال)"));
+                        ? T($"تنظیم‌شده ({count} سرور فعال)", $"Configured ({count} endpoints)")
+                        : T($"پریست آماده ({count} سرور فعال)", $"Ready preset ({count} endpoints)")));
 
             bool isSelected = selectedIds.Contains(entry.Id);
             list.Add(new GameRowModel
@@ -1057,6 +1065,10 @@ public partial class MainWindow : Window
                 BadgeText = badgeText,
                 BadgeBrush = badgeBrush,
                 DomainsSummary = summary,
+                CardFlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                SelectedBadgeText = T("انتخاب‌شده", "Selected"),
+                EditButtonText = T("ویرایش", "Edit"),
+                DeleteButtonText = T("حذف", "Delete"),
                 DeleteVisibility = (entry.IsCustom || entry.IsPresetImported) ? Visibility.Visible : Visibility.Collapsed,
                 OriginalEntry = entry,
                 IsSelected = isSelected,
@@ -1242,28 +1254,28 @@ public partial class MainWindow : Window
 
             if (entry.IsInstalled)
             {
-                badgeText = "نصب‌شده";
+                badgeText = T("نصب‌شده", "Installed");
                 badgeBrush = okBrush;
             }
             else if (entry.IsCustom)
             {
-                badgeText = "دستی";
+                badgeText = T("دستی", "Custom");
                 badgeBrush = warnBrush;
             }
             else
             {
-                badgeText = "پریست";
+                badgeText = T("پریست", "Preset");
                 badgeBrush = accentBrush;
             }
 
             int count = entry.Domains?.Count ?? 0;
             string summary = count == 0
-                ? "بدون دامنه اختصاصی — برای تنظیم دامنه‌ها، ویرایش را بزنید"
+                ? T("بدون دامنه اختصاصی — برای تنظیم دامنه‌ها، ویرایش را بزنید", "No domains configured — click Edit to configure")
                 : (entry.IsInstalled
-                    ? $"نصب‌شده روی سیستم ({count} دامنه فعال)"
+                    ? T($"نصب‌شده روی سیستم ({count} دامنه فعال)", $"Installed ({count} domains)")
                     : (entry.IsCustom
-                        ? $"تنظیم‌شده ({count} دامنه فعال)"
-                        : $"آماده اتصال همزمان ({count} دامنه فعال)"));
+                        ? T($"تنظیم‌شده ({count} دامنه فعال)", $"Configured ({count} domains)")
+                        : T($"آماده اتصال همزمان ({count} دامنه فعال)", $"Ready for multi-bypass ({count} domains)")));
 
             bool isSelected = selectedIds.Contains(entry.Id);
             list.Add(new SocialRowModel
@@ -1275,6 +1287,10 @@ public partial class MainWindow : Window
                 BadgeText = badgeText,
                 BadgeBrush = badgeBrush,
                 DomainsSummary = summary,
+                CardFlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
+                SelectedBadgeText = T("انتخاب‌شده", "Selected"),
+                EditButtonText = T("ویرایش", "Edit"),
+                DeleteButtonText = T("حذف", "Delete"),
                 DeleteVisibility = (entry.IsCustom || entry.IsPresetImported) ? Visibility.Visible : Visibility.Collapsed,
                 OriginalEntry = entry,
                 IsSelected = isSelected,
@@ -1330,7 +1346,9 @@ public partial class MainWindow : Window
         {
             if (SocialScanStatusText != null)
             {
-                SocialScanStatusText.Text = "تلگرام دسکتاپ یافت نشد. در تنظیمات تلگرام پروکسی SOCKS5 با آدرس 127.0.0.1 و پورت 1080 را وارد کنید.";
+                SocialScanStatusText.Text = T(
+                    "تلگرام دسکتاپ یافت نشد. در تنظیمات تلگرام پروکسی SOCKS5 با آدرس 127.0.0.1 و پورت 1080 را وارد کنید.",
+                    "Telegram Desktop was not found. Set SOCKS5 proxy to 127.0.0.1:1080 in Telegram settings.");
             }
         }
     }
@@ -1465,8 +1483,8 @@ public partial class MainWindow : Window
     {
         ModalPresetCombo.Items.Clear();
         ModalPresetCombo.Items.Add(_isSocialModalMode
-            ? "-- انتخاب از فهرست شبکه‌های آماده --"
-            : "-- انتخاب از فهرست بازی‌های آماده --");
+            ? T("-- انتخاب از فهرست شبکه‌های آماده --", "-- Select a social/API preset --")
+            : T("-- انتخاب از فهرست بازی‌های آماده --", "-- Select a game preset --"));
 
         var presets = _isSocialModalMode ? BypassCatalog.SocialPresets : BypassCatalog.GamePresets;
         foreach (var preset in presets)
@@ -1500,8 +1518,8 @@ public partial class MainWindow : Window
     {
         ModalAdvancedPanel.Visibility = expanded ? Visibility.Visible : Visibility.Collapsed;
         ModalAdvancedToggleBtn.Content = expanded
-            ? "▾ پنهان کردن تنظیمات پیشرفته"
-            : "▸ تنظیمات پیشرفته (مسیر فایل و دامنه‌ها)";
+            ? T("▾ پنهان کردن تنظیمات پیشرفته", "▾ Hide advanced settings")
+            : T("▸ تنظیمات پیشرفته (مسیر فایل و دامنه‌ها)", "▸ Advanced settings (path & domains)");
     }
 
     private void SetModalSmartStatus(string? message, string brushKey = "PrimaryTextBrush")
@@ -1613,11 +1631,11 @@ public partial class MainWindow : Window
 
         if (valid.Count > 0)
         {
-            SetModalSmartStatus($"تنظیم خودکار: {valid.Count} سرور شبکه فعال آماده است.", "StatusOkBrush");
+            SetModalSmartStatus(T($"تنظیم خودکار: {valid.Count} سرور شبکه فعال آماده است.", $"Auto-configured: {valid.Count} active endpoints ready."), "StatusOkBrush");
         }
         else
         {
-            SetModalSmartStatus("پلتفرم انتخابی برداشته شد. در صورت نیاز پلتفرم مناسب را انتخاب کنید.", "SecondaryTextBrush");
+            SetModalSmartStatus(T("پلتفرم انتخابی برداشته شد. در صورت نیاز پلتفرم مناسب را انتخاب کنید.", "Platform removed. Pick another platform if needed."), "SecondaryTextBrush");
         }
     }
 
@@ -1648,24 +1666,24 @@ public partial class MainWindow : Window
             SetModalAdvancedExpanded(false);
 
             ModalSourcePromptText.Text = isSocial
-                ? "فایل یا میانبر برنامه را انتخاب کنید (یا اینجا بکشید):"
-                : "فایل یا میانبر بازی را انتخاب کنید (یا اینجا بکشید):";
+                ? T("فایل یا میانبر برنامه را انتخاب کنید (یا اینجا بکشید):", "Pick or drop an app executable or shortcut:")
+                : T("فایل یا میانبر بازی را انتخاب کنید (یا اینجا بکشید):", "Pick or drop a game executable or shortcut:");
             ModalBrowseExeBtn.Content = isSocial
-                ? "انتخاب فایل / میانبر برنامه..."
-                : "انتخاب فایل / میانبر بازی...";
+                ? T("انتخاب فایل / میانبر برنامه...", "Browse app / shortcut...")
+                : T("انتخاب فایل / میانبر بازی...", "Browse game / shortcut...");
             ModalPresetPromptText.Text = isSocial
-                ? "یا انتخاب از فهرست شبکه‌های آماده:"
-                : "یا انتخاب از فهرست بازی‌های آماده:";
-            ModalNamePromptText.Text = isSocial ? "نام برنامه یا شبکه:" : "نام بازی:";
+                ? T("یا انتخاب از فهرست شبکه‌های آماده:", "Or select from social/API presets:")
+                : T("یا انتخاب از فهرست بازی‌های آماده:", "Or select from game presets:");
+            ModalNamePromptText.Text = isSocial ? T("نام برنامه یا شبکه:", "App / service name:") : T("نام بازی:", "Game name:");
             ModalPlatformPromptText.Text = isSocial
-                ? "اگر به دامنه‌های یکی از این سرویس‌ها نیاز است انتخاب کنید (اختیاری):"
-                : "اگر بازی روی یکی از این پلتفرم‌هاست انتخاب کنید (اختیاری):";
+                ? T("اگر به دامنه‌های یکی از این سرویس‌ها نیاز است انتخاب کنید (اختیاری):", "Optionally include domains from these services:")
+                : T("اگر بازی روی یکی از این پلتفرم‌هاست انتخاب کنید (اختیاری):", "Optionally pick a launcher platform:");
 
             if (entry == null)
             {
                 _editingGameId = null;
                 _lastAutoFilledName = string.Empty;
-                ModalTitleText.Text = isSocial ? "افزودن شبکه اجتماعی جدید" : "افزودن بازی جدید";
+                ModalTitleText.Text = isSocial ? T("افزودن شبکه اجتماعی جدید", "Add Social App / API") : T("افزودن بازی جدید", "Add Game");
                 ModalGameNameBox.Text = string.Empty;
                 ModalGameExeBox.Text = string.Empty;
                 ModalDomainsBox.Text = string.Empty;
@@ -1677,7 +1695,7 @@ public partial class MainWindow : Window
             {
                 _editingGameId = entry.Id;
                 _lastAutoFilledName = entry.Name;
-                ModalTitleText.Text = isSocial ? "ویرایش شبکه اجتماعی" : "ویرایش بازی";
+                ModalTitleText.Text = isSocial ? T("ویرایش شبکه اجتماعی", "Edit Social App / API") : T("ویرایش بازی", "Edit Game");
                 ModalGameNameBox.Text = entry.Name;
                 ModalGameExeBox.Text = entry.ExecutablePath;
                 ModalDomainsBox.Text = string.Join("\n", entry.Domains ?? new List<string>());
@@ -1685,14 +1703,14 @@ public partial class MainWindow : Window
                 ModalPresetCombo.SelectedIndex = 0;
 
                 int domainCount = entry.Domains?.Count ?? 0;
-                string kindLabel = isSocial ? "برنامه" : "بازی";
+                string kindLabel = isSocial ? T("برنامه", "app") : T("بازی", "game");
                 if (domainCount > 0)
                 {
-                    SetModalSmartStatus($"این {kindLabel} با {domainCount} سرور شبکه تنظیم شده است.", "StatusOkBrush");
+                    SetModalSmartStatus(T($"این {kindLabel} با {domainCount} سرور شبکه تنظیم شده است.", $"This {kindLabel} is configured with {domainCount} endpoints."), "StatusOkBrush");
                 }
                 else
                 {
-                    SetModalSmartStatus($"این {kindLabel} هنوز پلتفرم یا سرور اختصاصی ندارد؛ می‌توانید پلتفرم زیر را انتخاب کنید.", "StatusWarnBrush");
+                    SetModalSmartStatus(T($"این {kindLabel} هنوز پلتفرم یا سرور اختصاصی ندارد؛ می‌توانید پلتفرم زیر را انتخاب کنید.", $"This {kindLabel} has no endpoints yet; pick a platform below."), "StatusWarnBrush");
                 }
             }
         }
@@ -1732,8 +1750,8 @@ public partial class MainWindow : Window
             }
 
             SyncPlatformChipSelectionState();
-            string kind = _isSocialModalMode ? "برنامه" : "بازی";
-            SetModalSmartStatus($"{kind} «{preset.Name}» انتخاب و {preset.Domains.Count} سرور به‌صورت خودکار تنظیم شد.", "StatusOkBrush");
+            string kind = _isSocialModalMode ? T("برنامه", "App") : T("بازی", "Game");
+            SetModalSmartStatus(T($"{kind} «{preset.Name}» انتخاب و {preset.Domains.Count} سرور به‌صورت خودکار تنظیم شد.", $"{kind} \"{preset.Name}\" selected ({preset.Domains.Count} endpoints configured)."), "StatusOkBrush");
             ModalValidationError.Visibility = Visibility.Collapsed;
         }
     }
@@ -1793,7 +1811,7 @@ public partial class MainWindow : Window
         }
 
         string targetPath = ResolveDropCandidatePath(rawPath.Trim());
-        var analysis = GameAnalyzerService.AnalyzeGameSource(targetPath, _isSocialModalMode);
+        var analysis = GameAnalyzerService.AnalyzeGameSource(targetPath, _isSocialModalMode, IsEnglish);
 
         var mergedDomains = new List<string>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -1898,14 +1916,14 @@ public partial class MainWindow : Window
         string raw = ModalQuickLinkBox.Text.Trim();
         if (string.IsNullOrWhiteSpace(raw))
         {
-            SetModalSmartStatus("نام یک برنامه، مسیر فایل یا لینک سایت را وارد کنید.", "StatusWarnBrush");
+            SetModalSmartStatus(T("نام یک برنامه، مسیر فایل یا لینک سایت را وارد کنید.", "Enter an app name, file path, or website URL."), "StatusWarnBrush");
             return;
         }
 
-        var analysis = GameAnalyzerService.SmartResolveUserInput(raw, _isSocialModalMode);
+        var analysis = GameAnalyzerService.SmartResolveUserInput(raw, _isSocialModalMode, IsEnglish);
         if (analysis == null)
         {
-            SetModalSmartStatus("موردی شناسایی نشد. نام دقیق‌تر، لینک سایت (مثل example.com) یا فایل .exe را انتخاب کنید.", "StatusWarnBrush");
+            SetModalSmartStatus(T("موردی شناسایی نشد. نام دقیق‌تر، لینک سایت (مثل example.com) یا فایل .exe را انتخاب کنید.", "Could not detect anything. Try a clearer name, domain (e.g. example.com), or .exe file."), "StatusWarnBrush");
             return;
         }
 
@@ -1952,8 +1970,10 @@ public partial class MainWindow : Window
     {
         var dlg = new OpenFileDialog
         {
-            Filter = "بازی و میانبر (*.exe;*.lnk;*.url)|*.exe;*.lnk;*.url|فایل اجرایی (*.exe)|*.exe|میانبر (*.lnk;*.url)|*.lnk;*.url|همه فایل‌ها (*.*)|*.*",
-            Title = "انتخاب فایل یا میانبر بازی",
+            Filter = T(
+                "بازی و میانبر (*.exe;*.lnk;*.url)|*.exe;*.lnk;*.url|فایل اجرایی (*.exe)|*.exe|میانبر (*.lnk;*.url)|*.lnk;*.url|همه فایل‌ها (*.*)|*.*",
+                "Apps & Shortcuts (*.exe;*.lnk;*.url)|*.exe;*.lnk;*.url|Executable (*.exe)|*.exe|Shortcut (*.lnk;*.url)|*.lnk;*.url|All files (*.*)|*.*"),
+            Title = T("انتخاب فایل یا میانبر بازی", "Select Executable or Shortcut"),
             DereferenceLinks = false
         };
 
@@ -1973,7 +1993,7 @@ public partial class MainWindow : Window
         }
 
         ModalRunningAppsList.Children.Clear();
-        ModalRunningEmptyText.Text = "در حال بررسی برنامه‌ها و بازی‌های در حال اجرا...";
+        ModalRunningEmptyText.Text = T("در حال بررسی برنامه‌ها و بازی‌های در حال اجرا...", "Scanning running apps and games...");
         ModalRunningEmptyText.Visibility = Visibility.Visible;
         ModalRunningAppsPanel.Visibility = Visibility.Visible;
 
@@ -1992,7 +2012,7 @@ public partial class MainWindow : Window
                 ModalRunningAppsList.Children.Clear();
                 if (running.Count == 0)
                 {
-                    ModalRunningEmptyText.Text = "در حال حاضر برنامه یا بازی فعالی پیدا نشد. فایل یا میانبر بازی را انتخاب کنید یا بکشید.";
+                    ModalRunningEmptyText.Text = T("در حال حاضر برنامه یا بازی فعالی پیدا نشد. فایل یا میانبر بازی را انتخاب کنید یا بکشید.", "No active apps or games detected. Browse or drop an executable/shortcut.");
                     ModalRunningEmptyText.Visibility = Visibility.Visible;
                     return;
                 }
@@ -2000,7 +2020,7 @@ public partial class MainWindow : Window
                 ModalRunningEmptyText.Visibility = Visibility.Collapsed;
                 foreach (var app in running)
                 {
-                    string netTag = app.HasActiveNetwork ? "  • آنلاین" : string.Empty;
+                    string netTag = app.HasActiveNetwork ? T("  • آنلاین", "  • Online") : string.Empty;
                     string labelText = app.MatchesKnownGame
                         ? $"★ {app.DisplayName}  —  {app.ProcessName}{netTag}"
                         : $"{app.DisplayName}  —  {app.ProcessName}{netTag}";
@@ -2011,10 +2031,10 @@ public partial class MainWindow : Window
                         Text = labelText,
                         FlowDirection = hasPersian ? FlowDirection.RightToLeft : FlowDirection.LeftToRight,
                         TextAlignment = hasPersian ? TextAlignment.Right : TextAlignment.Left,
-                        FontFamily = (FontFamily)FindResource("LalezarFont"),
                         FontSize = 12,
                         TextWrapping = TextWrapping.Wrap
                     };
+                    labelBlock.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
                     labelBlock.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryTextBrush");
 
                     var btn = new Button
@@ -2041,7 +2061,7 @@ public partial class MainWindow : Window
         {
             _ = Dispatcher.InvokeAsync(() =>
             {
-                ModalRunningEmptyText.Text = "خواندن برنامه‌های در حال اجرا ناموفق بود. می‌توانید فایل بازی را مستقیم انتخاب کنید.";
+                ModalRunningEmptyText.Text = T("خواندن برنامه‌های در حال اجرا ناموفق بود. می‌توانید فایل بازی را مستقیم انتخاب کنید.", "Could not list running apps. Browse or drop a file directly.");
                 ModalRunningEmptyText.Visibility = Visibility.Visible;
             });
         }
@@ -2099,7 +2119,7 @@ public partial class MainWindow : Window
         string? dropped = ExtractDroppedGamePath(e);
         if (string.IsNullOrWhiteSpace(dropped))
         {
-            GameScanStatusText.Text = "لطفاً فایل اجرایی (.exe)، میانبر دسکتاپ (.lnk / .url) یا پوشه بازی را رها کنید.";
+            GameScanStatusText.Text = T("لطفاً فایل اجرایی (.exe)، میانبر دسکتاپ (.lnk / .url) یا پوشه بازی را رها کنید.", "Please drop a game executable (.exe), shortcut (.lnk / .url), or folder.");
             GameScanStatusText.SetResourceReference(TextBlock.ForegroundProperty, "StatusWarnBrush");
             return;
         }
@@ -2113,7 +2133,7 @@ public partial class MainWindow : Window
         string? dropped = ExtractDroppedGamePath(e);
         if (string.IsNullOrWhiteSpace(dropped))
         {
-            SocialScanStatusText.Text = "لطفاً فایل اجرایی (.exe)، میانبر دسکتاپ (.lnk / .url) یا پوشه برنامه را رها کنید.";
+            SocialScanStatusText.Text = T("لطفاً فایل اجرایی (.exe)، میانبر دسکتاپ (.lnk / .url) یا پوشه برنامه را رها کنید.", "Please drop an app executable (.exe), shortcut (.lnk / .url), or folder.");
             SocialScanStatusText.SetResourceReference(TextBlock.ForegroundProperty, "StatusWarnBrush");
             return;
         }
@@ -2127,7 +2147,7 @@ public partial class MainWindow : Window
         string? dropped = ExtractDroppedGamePath(e);
         if (string.IsNullOrWhiteSpace(dropped))
         {
-            SetModalSmartStatus("تنها فایل‌های اجرایی (.exe)، میانبر بازی (.lnk / .url) یا پوشه بازی پشتیبانی می‌شوند.", "StatusWarnBrush");
+            SetModalSmartStatus(T("تنها فایل‌های اجرایی (.exe)، میانبر بازی (.lnk / .url) یا پوشه بازی پشتیبانی می‌شوند.", "Only executables (.exe), shortcuts (.lnk / .url), or folders are supported."), "StatusWarnBrush");
             return;
         }
 
@@ -2141,8 +2161,8 @@ public partial class MainWindow : Window
         if (string.IsNullOrWhiteSpace(name))
         {
             ModalValidationError.Text = _isSocialModalMode
-                ? "نام برنامه نمی‌تواند خالی باشد."
-                : "نام بازی نمی‌تواند خالی باشد.";
+                ? T("نام برنامه نمی‌تواند خالی باشد.", "App name cannot be empty.")
+                : T("نام بازی نمی‌تواند خالی باشد.", "Game name cannot be empty.");
             ModalValidationError.Visibility = Visibility.Visible;
             return;
         }
@@ -2151,7 +2171,7 @@ public partial class MainWindow : Window
         if (rejected.Count > 0)
         {
             SetModalAdvancedExpanded(true);
-            ModalValidationError.Text = $"دامنه‌های نامعتبر: {string.Join(", ", rejected)}";
+            ModalValidationError.Text = T($"دامنه‌های نامعتبر: {string.Join(", ", rejected)}", $"Invalid domains: {string.Join(", ", rejected)}");
             ModalValidationError.Visibility = Visibility.Visible;
             return;
         }
@@ -2248,11 +2268,11 @@ public partial class MainWindow : Window
 
         QuickSelectMultiActions.Visibility = Visibility.Visible;
         QuickSelectConfirmBtn.Visibility = Visibility.Visible;
-        QuickSelectCloseBtn.Content = "بستن";
+        QuickSelectCloseBtn.Content = T("بستن", "Close");
 
         if (_isSocialQuickSelectMode)
         {
-            QuickSelectTitleText.Text = "انتخاب همزمان شبکه‌های اجتماعی و API";
+            QuickSelectTitleText.Text = T("انتخاب همزمان شبکه‌های اجتماعی و API", "Select Social Apps & APIs");
             var selectedIds = new HashSet<string>(_settings.SelectedSocialIds, StringComparer.OrdinalIgnoreCase);
 
             IEnumerable<GameEntry> items = _socialApps;
@@ -2271,7 +2291,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        QuickSelectTitleText.Text = "انتخاب همزمان بازی‌ها و لانچرها";
+        QuickSelectTitleText.Text = T("انتخاب همزمان بازی‌ها و لانچرها", "Select Games & Launchers");
         var selectedGameIds = new HashSet<string>(_settings.SelectedGameIds, StringComparer.OrdinalIgnoreCase);
 
         IEnumerable<GameEntry> gameItems = _games;
@@ -2291,7 +2311,7 @@ public partial class MainWindow : Window
 
     private void AddQuickSelectCheckRow(GameEntry entry, bool isChecked, Style checkStyle, bool isSocial)
     {
-        string label = entry.IsInstalled ? $"{entry.Name} (نصب‌شده)" : entry.Name;
+        string label = entry.IsInstalled ? T($"{entry.Name} (نصب‌شده)", $"{entry.Name} (Installed)") : entry.Name;
         var capture = entry;
 
         var rowBorder = new Border
@@ -2310,12 +2330,12 @@ public partial class MainWindow : Window
             Style = checkStyle,
             Content = label,
             IsChecked = isChecked,
-            FlowDirection = FlowDirection.RightToLeft,
+            FlowDirection = IsEnglish ? FlowDirection.LeftToRight : FlowDirection.RightToLeft,
             HorizontalAlignment = HorizontalAlignment.Stretch,
-            FontFamily = (FontFamily)FindResource("LalezarFont"),
             FontSize = 14,
             VerticalAlignment = VerticalAlignment.Center
         };
+        cb.SetResourceReference(Control.FontFamilyProperty, "LalezarFont");
 
         void ApplyRowChecked(bool checkedState)
         {
@@ -2374,7 +2394,7 @@ public partial class MainWindow : Window
         string shortLabel = ExtractStrategyShortLabel(rawStrategyName);
         bool hasPersian = shortLabel.Any(ch => ch >= 0x0600 && ch <= 0x06FF);
         ActiveStrategyText.FlowDirection = hasPersian ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        ActiveStrategyText.FontFamily = (FontFamily)FindResource(hasPersian ? "LalezarFont" : "NumericFont");
+        ActiveStrategyText.SetResourceReference(TextBlock.FontFamilyProperty, hasPersian ? "LalezarFont" : "NumericFont");
         ActiveStrategyText.Text = shortLabel;
     }
 
@@ -2403,71 +2423,77 @@ public partial class MainWindow : Window
         SocialSelectorBtn.IsEnabled = true;
         UpdateGameRowsCanToggle(true);
         UpdateSocialRowsCanToggle(true);
-        UpdateTrayState("Beshkan - آماده اتصال", "اتصال");
+        UpdateTrayState(T("Beshkan - آماده اتصال", "Beshkan - Ready"), T("اتصال", "Connect"));
     }
 
     private void SetUiConnectingState(string strategyName)
     {
         _connectedWarningDetail = null;
         HandControl.HandState = HandSnapState.Connecting;
-        StatusHeadlineText.Text = "در حال اتصال...";
-        StatusSubLabel.Text = $"آزمایش: {ExtractStrategyShortLabel(strategyName)}";
-        ApplyStrategyBadge("در حال بررسی:", strategyName);
-        ApplyStatusIndicators("در حال اتصال...", "StatusWarnBrush");
+        StatusHeadlineText.Text = T("در حال اتصال...", "Connecting...");
+        StatusSubLabel.Text = T($"آزمایش: {ExtractStrategyShortLabel(strategyName)}", $"Testing: {ExtractStrategyShortLabel(strategyName)}");
+        ApplyStrategyBadge(T("در حال بررسی:", "Testing:"), strategyName);
+        ApplyStatusIndicators(T("در حال اتصال...", "Connecting..."), "StatusWarnBrush");
         DiscordToggle.IsEnabled = false;
         GameSelectorBtn.IsEnabled = false;
         SocialSelectorBtn.IsEnabled = false;
         UpdateGameRowsCanToggle(false);
         UpdateSocialRowsCanToggle(false);
-        UpdateTrayState("Beshkan - در حال اتصال...", "انصراف");
+        UpdateTrayState(T("Beshkan - در حال اتصال...", "Beshkan - Connecting..."), T("انصراف", "Cancel"));
     }
 
     private void SetUiConnectedState(long latencyMs, string strategyName, string? warningDetail = null)
     {
+        _lastLatencyMs = latencyMs;
         _connectedWarningDetail = string.IsNullOrWhiteSpace(warningDetail) ? null : warningDetail.Trim();
         bool hasWarning = _connectedWarningDetail != null;
 
         HandControl.HandState = HandSnapState.Connected;
-        StatusHeadlineText.Text = hasWarning ? "متصل با هشدار" : "متصل";
-        StatusSubLabel.Text = hasWarning ? _connectedWarningDetail! : $"ترافیک فعال \u2022 {latencyMs} میلی‌ثانیه";
+        StatusHeadlineText.Text = hasWarning ? T("متصل با هشدار", "Connected (warning)") : T("متصل", "Connected");
+        StatusSubLabel.Text = hasWarning ? _connectedWarningDetail! : T($"ترافیک فعال \u2022 {latencyMs} میلی‌ثانیه", $"Bypass active \u2022 {latencyMs} ms");
         PingBadgeText.Text = $"{latencyMs} ms";
-        ApplyStrategyBadge("استراتژی:", strategyName);
-        ApplyStatusIndicators(hasWarning ? "متصل با هشدار" : "متصل", hasWarning ? "StatusWarnBrush" : "StatusOkBrush");
+        ApplyStrategyBadge(T("استراتژی:", "Strategy:"), strategyName);
+        ApplyStatusIndicators(hasWarning ? T("متصل با هشدار", "Warning") : T("متصل", "Connected"), hasWarning ? "StatusWarnBrush" : "StatusOkBrush");
         DiscordToggle.IsEnabled = false;
         GameSelectorBtn.IsEnabled = false;
         SocialSelectorBtn.IsEnabled = false;
         UpdateGameRowsCanToggle(false);
         UpdateSocialRowsCanToggle(false);
-        UpdateTrayState(hasWarning ? $"Beshkan - متصل با هشدار ({latencyMs} ms)" : $"Beshkan - متصل ({latencyMs} ms)", "قطع اتصال");
+        UpdateTrayState(
+            hasWarning
+                ? T($"Beshkan - متصل با هشدار ({latencyMs} ms)", $"Beshkan - Warning ({latencyMs} ms)")
+                : T($"Beshkan - متصل ({latencyMs} ms)", $"Beshkan - Connected ({latencyMs} ms)"),
+            T("قطع اتصال", "Disconnect"));
     }
 
     private void SetUiFailedState(string message)
     {
         _connectedWarningDetail = null;
         HandControl.HandState = HandSnapState.Failed;
-        StatusHeadlineText.Text = "اتصال ناموفق";
+        StatusHeadlineText.Text = T("اتصال ناموفق", "Connection failed");
         StatusSubLabel.Text = message;
-        ApplyStatusIndicators("خطا", "StatusFailBrush");
+        ApplyStatusIndicators(T("خطا", "Error"), "StatusFailBrush");
         DiscordToggle.IsEnabled = true;
         GameSelectorBtn.IsEnabled = true;
         SocialSelectorBtn.IsEnabled = true;
         UpdateGameRowsCanToggle(true);
         UpdateSocialRowsCanToggle(true);
-        UpdateTrayState("Beshkan - خطا در اتصال", "تلاش مجدد");
+        UpdateTrayState(T("Beshkan - خطا در اتصال", "Beshkan - Error"), T("تلاش مجدد", "Retry"));
     }
 
     private void UpdatePingBadge(long latencyMs)
     {
+        _lastLatencyMs = latencyMs;
         PingBadgeText.Text = $"{latencyMs} ms";
         if (string.IsNullOrWhiteSpace(_connectedWarningDetail))
         {
-            StatusSubLabel.Text = $"ترافیک فعال \u2022 {latencyMs} میلی‌ثانیه";
-            UpdateTrayState($"Beshkan - متصل ({latencyMs} ms)", "قطع اتصال");
+            StatusSubLabel.Text = T($"ترافیک فعال \u2022 {latencyMs} میلی‌ثانیه", $"Bypass active \u2022 {latencyMs} ms");
+            UpdateTrayState(T($"Beshkan - متصل ({latencyMs} ms)", $"Beshkan - Connected ({latencyMs} ms)"), T("قطع اتصال", "Disconnect"));
         }
         else
         {
             StatusSubLabel.Text = _connectedWarningDetail;
-            UpdateTrayState($"Beshkan - متصل با هشدار ({latencyMs} ms)", "قطع اتصال");
+            UpdateTrayState(T($"Beshkan - متصل با هشدار ({latencyMs} ms)", $"Beshkan - Warning ({latencyMs} ms)"), T("قطع اتصال", "Disconnect"));
         }
     }
 }

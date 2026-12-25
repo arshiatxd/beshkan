@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly GatewayVerifier _verifier;
     private readonly SoundPlayerService _soundPlayer;
     private readonly UdpDesyncService _udpDesync;
+    private readonly KernelShieldService _kernelShield;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private int _isProcessing;
     private bool _isConnected;
@@ -61,6 +62,7 @@ public partial class MainWindow : Window
         _verifier = new GatewayVerifier(_dnsService, 1080);
         _soundPlayer = new SoundPlayerService();
         _udpDesync = new UdpDesyncService();
+        _kernelShield = new KernelShieldService();
 
         InitializeVisuals();
         SetupSystemTray();
@@ -239,7 +241,7 @@ public partial class MainWindow : Window
             }
             catch
             {
-                SetUiFailedState("در قطع اتصال خطایی رخ داد.");
+                SetUiFailedState(T("در قطع اتصال خطایی رخ داد.", "Failed to disconnect cleanly."));
             }
             return;
         }
@@ -281,12 +283,12 @@ public partial class MainWindow : Window
         if (!_settings.DiscordEnabled && !hasSelectedGameDomains && !hasSelectedSocialDomains)
         {
             SetUiFailedState(selectedGames.Count == 0
-                ? "برای اتصال، دیسکورد را روشن کنید یا یک بازی / برنامه / API انتخاب نمایید."
-                : "برای موارد انتخاب‌شده هنوز شبکه یا پلتفرمی تنظیم نشده است؛ آن‌ها را ویرایش کنید یا دیسکورد را روشن نمایید.");
+                ? T("برای اتصال، دیسکورد را روشن کنید یا یک بازی / برنامه / API انتخاب نمایید.", "Enable Discord or select a game, app, or API to connect.")
+                : T("برای موارد انتخاب‌شده هنوز شبکه یا پلتفرمی تنظیم نشده است؛ آن‌ها را ویرایش کنید یا دیسکورد را روشن نمایید.", "Selected items have no endpoints configured; edit them or enable Discord."));
             return;
         }
 
-        SetUiConnectingState("آماده‌سازی ترافیک...");
+        SetUiConnectingState(T("آماده‌سازی ترافیک...", "Preparing tunnel..."));
 
         _connectCts?.Dispose();
         _connectCts = new CancellationTokenSource();
@@ -323,7 +325,7 @@ public partial class MainWindow : Window
 
             if (activeDomains.Count == 0)
             {
-                SetUiFailedState("هیچ سرور معتبری برای اتصال یافت نشد. پلتفرم یا دامنه‌ها را بررسی کنید.");
+                SetUiFailedState(T("هیچ سرور معتبری برای اتصال یافت نشد. پلتفرم یا دامنه‌ها را بررسی کنید.", "No valid endpoints found. Check your selected platform or domains."));
                 return;
             }
 
@@ -333,7 +335,7 @@ public partial class MainWindow : Window
             }
             catch (InvalidOperationException)
             {
-                SetUiFailedState("پورت محلی 1080 توسط برنامه دیگری اشغال است. برنامه رقیب را ببندید و دوباره تلاش کنید.");
+                SetUiFailedState(T("پورت محلی 1080 توسط برنامه دیگری اشغال است. برنامه رقیب را ببندید و دوباره تلاش کنید.", "Local port 1080 is already in use. Close the conflicting app and retry."));
                 return;
             }
 
@@ -343,10 +345,18 @@ public partial class MainWindow : Window
                 : null;
             var yandexProbeTask = CleanDnsService.ProbeUdpDnsServerAsync("77.88.8.8", 1253, token);
             var openDnsProbeTask = CleanDnsService.ProbeUdpDnsServerAsync("208.67.222.222", 5353, token);
-            var probeTasks = new List<Task>(4) { sysDnsProbeTask, yandexProbeTask, openDnsProbeTask };
+            bool needsAntiSanction = activeDomains.Any(CleanDnsService.IsSanctionBypassDomain);
+            var antiSanctionTask = needsAntiSanction
+                ? _dnsService.ProbeAntiSanctionDnsAsync(token)
+                : null;
+            var probeTasks = new List<Task>(5) { sysDnsProbeTask, yandexProbeTask, openDnsProbeTask };
             if (mediaDnsProbeTask != null)
             {
                 probeTasks.Add(mediaDnsProbeTask);
+            }
+            if (antiSanctionTask != null)
+            {
+                probeTasks.Add(antiSanctionTask);
             }
             await Task.WhenAll(probeTasks);
             bool sysDnsClean = sysDnsProbeTask.Result.IsClean;
@@ -361,18 +371,28 @@ public partial class MainWindow : Window
             }
             _dnsRedirectEndpoint = detectedDnsRedirect;
 
+            var orderedStrategies = BuildOrderedStrategies(_settings.LastWorkingStrategyName);
+            bool telegramSelected = selectedSocial.Any(s => string.Equals(s.Id, "telegram", StringComparison.OrdinalIgnoreCase));
+            bool kernelActive = _kernelShield.Start(
+                _coreDir,
+                activeDomains,
+                _dnsService,
+                () => _socksRelay.BackendPort,
+                orderedStrategies[0].KernelProfile,
+                telegramSelected);
+
             bool verified = false;
             long latency = 0;
             int connectedBackendPort = 0;
             bool connectedEngineEnabled = false;
             string? warningDetail = null;
-            string failureDetail = "اتصال برقرار نشد. شبکه مسدود یا با اختلال شدید روبروست.";
+            string failureDetail = T("اتصال برقرار نشد. شبکه مسدود یا با اختلال شدید روبروست.", "Connection failed. The network appears heavily filtered.");
 
             BypassStrategy? bestPartialStrategy = null;
             string bestPartialEngineArgs = string.Empty;
             TargetVerificationSummary? bestPartialSummary = null;
 
-            foreach (var strategy in BypassCatalog.IranStrategies)
+            foreach (var strategy in orderedStrategies)
             {
                 token.ThrowIfCancellationRequested();
 
@@ -381,10 +401,21 @@ public partial class MainWindow : Window
                 int backendPort = SocksRelayService.ReserveFreeLoopbackPort();
                 _socksRelay.BackendPort = backendPort;
 
-                string adaptedEngineArgs = SystemUtilities.AdaptEngineArgumentsForIsp(strategy.EngineArguments, yandex1253Ok, openDns5353Ok, detectedDnsRedirect);
-                LaunchEngines(strategy, backendPort, adaptedEngineArgs);
+                string adaptedEngineArgs = kernelActive
+                    ? string.Empty
+                    : SystemUtilities.AdaptEngineArgumentsForIsp(strategy.EngineArguments, yandex1253Ok, openDns5353Ok, detectedDnsRedirect);
 
-                await Task.Delay(750, token);
+                if (kernelActive)
+                {
+                    _kernelShield.UpdateProfile(strategy.KernelProfile);
+                    LaunchProxyOnly(strategy, backendPort);
+                    await WaitForPortAsync(backendPort, 450, token);
+                }
+                else
+                {
+                    LaunchEngines(strategy, backendPort, adaptedEngineArgs);
+                    await Task.Delay(750, token);
+                }
 
                 if (_tunnelLayerBlocked)
                 {
@@ -392,14 +423,21 @@ public partial class MainWindow : Window
                 }
 
                 bool proxyAlive = IsEngineAlive(_proxyProcess);
-                bool engineEnabled = !string.IsNullOrWhiteSpace(adaptedEngineArgs) && File.Exists(_enginePath);
+                bool engineEnabled = kernelActive || (!string.IsNullOrWhiteSpace(adaptedEngineArgs) && File.Exists(_enginePath));
                 if (!proxyAlive)
                 {
                     _socksRelay.BackendPort = 0;
                     await Task.Run(() =>
                     {
-                        StopProcessesAndDriverSync();
-                        Thread.Sleep(200);
+                        if (kernelActive)
+                        {
+                            StopProcess(ref _proxyProcess);
+                        }
+                        else
+                        {
+                            StopProcessesAndDriverSync();
+                        }
+                        Thread.Sleep(150);
                     });
                     continue;
                 }
@@ -432,8 +470,15 @@ public partial class MainWindow : Window
                 _socksRelay.BackendPort = 0;
                 await Task.Run(() =>
                 {
-                    StopProcessesAndDriverSync();
-                    Thread.Sleep(200);
+                    if (kernelActive)
+                    {
+                        StopProcess(ref _proxyProcess);
+                    }
+                    else
+                    {
+                        StopProcessesAndDriverSync();
+                    }
+                    Thread.Sleep(150);
                     SystemUtilities.FlushDnsCache();
                 });
             }
@@ -445,9 +490,17 @@ public partial class MainWindow : Window
 
                 int bestPort = SocksRelayService.ReserveFreeLoopbackPort();
                 _socksRelay.BackendPort = bestPort;
-                LaunchEngines(bestPartialStrategy, bestPort, bestPartialEngineArgs);
-
-                await Task.Delay(750, token);
+                if (kernelActive)
+                {
+                    _kernelShield.UpdateProfile(bestPartialStrategy.KernelProfile);
+                    LaunchProxyOnly(bestPartialStrategy, bestPort);
+                    await WaitForPortAsync(bestPort, 450, token);
+                }
+                else
+                {
+                    LaunchEngines(bestPartialStrategy, bestPort, bestPartialEngineArgs);
+                    await Task.Delay(750, token);
+                }
 
                 if (_tunnelLayerBlocked)
                 {
@@ -455,7 +508,7 @@ public partial class MainWindow : Window
                 }
 
                 bool proxyAlive = IsEngineAlive(_proxyProcess);
-                bool engineEnabled = !string.IsNullOrWhiteSpace(bestPartialEngineArgs) && File.Exists(_enginePath);
+                bool engineEnabled = kernelActive || (!string.IsNullOrWhiteSpace(bestPartialEngineArgs) && File.Exists(_enginePath));
                 if (proxyAlive)
                 {
                     verified = true;
@@ -479,28 +532,54 @@ public partial class MainWindow : Window
             if (verified && hasAlive)
             {
                 _isConnected = true;
+                _settings.LastWorkingStrategyName = _activeStrategyName;
+                SettingsStore.SaveSettings(_settings);
+
                 AttachEngineExitWatcher(_proxyProcess!);
                 if (IsEngineAlive(_tunnelProcess))
                 {
                     AttachTunnelDriverExitWatcher(_tunnelProcess!);
                 }
 
-                bool engineHandlesDns = _dnsRedirectEndpoint != null && connectedEngineEnabled && IsEngineAlive(_tunnelProcess);
+                bool engineHandlesDns = _dnsRedirectEndpoint != null &&
+                    (_kernelShield.IsSplitDnsActive || (!kernelActive && connectedEngineEnabled && IsEngineAlive(_tunnelProcess)));
                 _udpDesync.Start(_coreDir, engineHandlesDns ? null : _dnsRedirectEndpoint);
 
-                if (_settings.DiscordEnabled)
+                if (connectedBackendPort > 0)
                 {
-                    if (connectedBackendPort > 0)
+                    if (_settings.DiscordEnabled)
                     {
                         _ = _dnsService.PrewarmAsync(connectedBackendPort, CancellationToken.None);
                     }
 
+                    var extraWarm = activeDomains
+                        .Where(d => !d.Contains("discord", StringComparison.OrdinalIgnoreCase))
+                        .Take(24)
+                        .ToArray();
+                    if (extraWarm.Length > 0)
+                    {
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                var warmTasks = extraWarm.Select(h => _dnsService.ResolveIPv4Async(h, connectedBackendPort, CancellationToken.None)).ToArray();
+                                await Task.WhenAll(warmTasks).ConfigureAwait(false);
+                            }
+                            catch
+                            {
+                            }
+                        });
+                    }
+                }
+
+                if (_settings.DiscordEnabled)
+                {
                     SystemUtilities.DeployDiscordBridge(_coreDir);
                 }
 
-                if (connectedEngineEnabled && !IsEngineAlive(_tunnelProcess))
+                if (!kernelActive && connectedEngineEnabled && !IsEngineAlive(_tunnelProcess))
                 {
-                    _activeStrategyName = $"{_activeStrategyName} (حالت پروکسی)";
+                    _activeStrategyName = T($"{_activeStrategyName} (حالت پروکسی)", $"{_activeStrategyName} (Proxy mode)");
                 }
 
                 SystemUtilities.EnablePacProxy(activeDomains);
@@ -530,7 +609,7 @@ public partial class MainWindow : Window
             _socksRelay.BackendPort = 0;
             _socksRelay.Stop();
             await Task.Run(StopProcessesAndDriverSync);
-            SetUiFailedState($"خطا: {ex.Message}");
+            SetUiFailedState(T($"خطا: {ex.Message}", $"Error: {ex.Message}"));
         }
     }
 
@@ -578,7 +657,7 @@ public partial class MainWindow : Window
 
         if (pending.Count == 0)
         {
-            return new TargetVerificationSummary(false, 0, 0, 0, 0, "هیچ مقصدی برای بررسی انتخاب نشده است.", Array.Empty<string>());
+            return new TargetVerificationSummary(false, 0, 0, 0, 0, T("هیچ مقصدی برای بررسی انتخاب نشده است.", "No targets selected for verification."), Array.Empty<string>());
         }
 
         await Task.WhenAll(pending).ConfigureAwait(false);
@@ -670,41 +749,47 @@ public partial class MainWindow : Window
 
         bool allPassed = totalCount > 0 && passedCount == totalCount;
         string detail = allPassed
-            ? "اتصال با موفقیت برقرار و تایید شد."
+            ? T("اتصال با موفقیت برقرار و تایید شد.", "Connection established and verified.")
             : (string.IsNullOrWhiteSpace(firstFailureDetail)
-                ? "اتصال به برخی مقصدهای انتخابی برقرار نشد."
+                ? T("اتصال به برخی مقصدهای انتخابی برقرار نشد.", "Could not reach some selected targets.")
                 : firstFailureDetail);
 
         return new TargetVerificationSummary(allPassed, score, passedCount, totalCount, resolvedLatency, detail, failedTargets);
     }
 
-    private static string BuildFailureMessage(TargetVerificationSummary summary)
+    private string BuildFailureMessage(TargetVerificationSummary summary)
     {
         bool telegramFailed = summary.FailedTargets.Any(t => t.Contains("Telegram", StringComparison.OrdinalIgnoreCase));
         if (telegramFailed && summary.FailedTargets.Count == 1)
         {
-            return "تلگرام روی این اینترنت از سمت اپراتور مسدود است. در صورت نیاز با تغییر اینترنت یا حالت پروکسی تلگرام امتحان کنید.";
+            return T(
+                "تلگرام روی این اینترنت از سمت اپراتور مسدود است. در صورت نیاز با تغییر اینترنت یا حالت پروکسی تلگرام امتحان کنید.",
+                "Telegram is blocked on this ISP. Try another network or Telegram Desktop proxy (127.0.0.1:1080).");
         }
 
         bool spotifyArtFailed = summary.FailureDetail.Contains("artwork", StringComparison.OrdinalIgnoreCase);
         if (spotifyArtFailed)
         {
-            return "سرورهای کاور و تصاویر اسپاتیفای روی این اینترنت مسدود یا با اختلال روبرو هستند.";
+            return T(
+                "سرورهای کاور و تصاویر اسپاتیفای روی این اینترنت مسدود یا با اختلال روبرو هستند.",
+                "Spotify artwork CDNs are blocked or unstable on this network.");
         }
 
         return summary.FailureDetail;
     }
 
-    private static string BuildPartialWarningMessage(IReadOnlyList<string> failedTargets)
+    private string BuildPartialWarningMessage(IReadOnlyList<string> failedTargets)
     {
         if (failedTargets.Count == 0)
         {
             return string.Empty;
         }
 
-        string joined = string.Join("، ", failedTargets.Take(3));
-        string extra = failedTargets.Count > 3 ? $" و {failedTargets.Count - 3} مورد دیگر" : string.Empty;
-        return $"متصل با هشدار \u2022 عدم دسترسی روی این اینترنت: \u2066{joined}\u2069{extra}";
+        string joined = string.Join(IsEnglish ? ", " : "، ", failedTargets.Take(3));
+        string extra = failedTargets.Count > 3 ? T($" و {failedTargets.Count - 3} مورد دیگر", $" and {failedTargets.Count - 3} more") : string.Empty;
+        return IsEnglish
+            ? $"Connected with warnings \u2022 Unreachable: {joined}{extra}"
+            : $"متصل با هشدار \u2022 عدم دسترسی روی این اینترنت: \u2066{joined}\u2069{extra}";
     }
 
     private async Task StopTunnelAsync()
@@ -749,6 +834,74 @@ public partial class MainWindow : Window
         if (!_socksRelay.IsListening)
         {
             throw new InvalidOperationException("Local SOCKS5 relay failed to listen on port 1080.");
+        }
+    }
+
+    private static List<BypassStrategy> BuildOrderedStrategies(string lastWorkingName)
+    {
+        var list = new List<BypassStrategy>(BypassCatalog.IranStrategies.Count);
+        if (!string.IsNullOrWhiteSpace(lastWorkingName))
+        {
+            var preferred = BypassCatalog.IranStrategies.FirstOrDefault(
+                s => string.Equals(s.Name, lastWorkingName, StringComparison.OrdinalIgnoreCase));
+            if (preferred != null)
+            {
+                list.Add(preferred);
+            }
+        }
+
+        foreach (var strategy in BypassCatalog.IranStrategies)
+        {
+            if (!list.Contains(strategy))
+            {
+                list.Add(strategy);
+            }
+        }
+
+        return list;
+    }
+
+    private void LaunchProxyOnly(BypassStrategy strategy, int backendPort)
+    {
+        _proxyProcess = null;
+        _tunnelProcess = null;
+        _tunnelLayerBlocked = false;
+
+        string proxyArgs = $"-i 127.0.0.1 -p {backendPort} {strategy.ProxyArguments}".Trim();
+        if (File.Exists(_proxyPath))
+        {
+            try
+            {
+                _proxyProcess = Process.Start(CreateHiddenStartInfo(_proxyPath, proxyArgs));
+            }
+            catch
+            {
+            }
+        }
+    }
+
+    private static async Task WaitForPortAsync(int port, int maxWaitMs, CancellationToken token)
+    {
+        var sw = Stopwatch.StartNew();
+        while (sw.ElapsedMilliseconds < maxWaitMs)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                using var probe = new System.Net.Sockets.TcpClient();
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                attemptCts.CancelAfter(80);
+                await probe.ConnectAsync(System.Net.IPAddress.Loopback, port, attemptCts.Token).ConfigureAwait(false);
+                return;
+            }
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch
+            {
+                await Task.Delay(35, token).ConfigureAwait(false);
+            }
         }
     }
 
@@ -876,13 +1029,14 @@ public partial class MainWindow : Window
             {
             }
 
-            SetUiFailedState("موتور دورزدن فیلترینگ غیرمنتظره متوقف شد.");
+            SetUiFailedState(T("موتور دورزدن فیلترینگ غیرمنتظره متوقف شد.", "Bypass engine stopped unexpectedly."));
         }
     }
 
     private void StopProcessesAndDriverSync()
     {
         _udpDesync.Stop();
+        _kernelShield.Stop();
         StopProcess(ref _proxyProcess);
         StopProcess(ref _tunnelProcess);
 
@@ -1029,8 +1183,8 @@ public partial class MainWindow : Window
     private async void ScanSocialBtn_Click(object sender, RoutedEventArgs e)
     {
         ScanSocialBtn.IsEnabled = false;
-        ScanSocialBtn.Content = "در حال اسکن...";
-        SocialScanStatusText.Text = "در حال جستجوی برنامه‌های شبکه اجتماعی نصب‌شده روی سیستم...";
+        ScanSocialBtn.Content = T("در حال اسکن...", "Scanning...");
+        SocialScanStatusText.Text = T("در حال جستجوی برنامه‌های شبکه اجتماعی نصب‌شده روی سیستم...", "Scanning installed social apps & tools...");
         SocialScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SecondaryTextBrush");
 
         try
@@ -1049,27 +1203,27 @@ public partial class MainWindow : Window
             int installedCount = _socialApps.Count(s => s.IsInstalled);
             int selectedCount = GetSelectedSocialApps().Count;
             SocialScanStatusText.Text = installedCount > 0
-                ? $"اسکن کامل شد: {installedCount} برنامه نصب‌شده شناسایی شد \u2022 {selectedCount} مورد انتخاب‌شده برای اتصال همزمان."
-                : $"لیست شبکه‌های اجتماعی به‌روز شد \u2022 {selectedCount} مورد برای اتصال همزمان انتخاب‌شده است.";
+                ? T($"اسکن کامل شد: {installedCount} برنامه نصب‌شده شناسایی شد \u2022 {selectedCount} مورد انتخاب‌شده برای اتصال همزمان.", $"Scan complete: {installedCount} installed app(s) found \u2022 {selectedCount} selected.")
+                : T($"لیست شبکه‌های اجتماعی به‌روز شد \u2022 {selectedCount} مورد برای اتصال همزمان انتخاب‌شده است.", $"Social list updated \u2022 {selectedCount} selected for multi-bypass.");
             SocialScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "StatusOkBrush");
         }
         catch
         {
-            SocialScanStatusText.Text = "در اسکن برنامه‌ها خطایی رخ داد. می‌توانید فایل برنامه را بکشید یا دستی اضافه کنید.";
+            SocialScanStatusText.Text = T("در اسکن برنامه‌ها خطایی رخ داد. می‌توانید فایل برنامه را بکشید یا دستی اضافه کنید.", "Scan error. You can drag & drop an app or add it manually.");
             SocialScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "StatusWarnBrush");
         }
         finally
         {
             ScanSocialBtn.IsEnabled = true;
-            ScanSocialBtn.Content = "اسکن برنامه‌ها";
+            ScanSocialBtn.Content = T("اسکن برنامه‌ها", "Scan Apps");
         }
     }
 
     private async void ScanGamesBtn_Click(object sender, RoutedEventArgs e)
     {
         ScanGamesBtn.IsEnabled = false;
-        ScanGamesBtn.Content = "در حال اسکن...";
-        GameScanStatusText.Text = "در حال جستجوی هوشمند بازی‌ها در درایوها، Steam، Epic، Riot و میانبرها...";
+        ScanGamesBtn.Content = T("در حال اسکن...", "Scanning...");
+        GameScanStatusText.Text = T("در حال جستجوی هوشمند بازی‌ها در درایوها، Steam، Epic، Riot و میانبرها...", "Smart-scanning drives, Steam, Epic, Riot, and shortcuts...");
         GameScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SecondaryTextBrush");
 
         try
@@ -1092,25 +1246,25 @@ public partial class MainWindow : Window
             if (totalInstalled > 0)
             {
                 GameScanStatusText.Text = newlyFound > 0
-                    ? $"اسکن هوشمند کامل شد: {totalInstalled} بازی نصب‌شده شناسایی شد ({newlyFound} مورد جدید)."
-                    : $"اسکن هوشمند کامل شد: {totalInstalled} بازی روی سیستم شما آماده اتصال است.";
+                    ? T($"اسکن هوشمند کامل شد: {totalInstalled} بازی نصب‌شده شناسایی شد ({newlyFound} مورد جدید).", $"Smart scan complete: {totalInstalled} installed game(s) found ({newlyFound} new).")
+                    : T($"اسکن هوشمند کامل شد: {totalInstalled} بازی روی سیستم شما آماده اتصال است.", $"Smart scan complete: {totalInstalled} game(s) ready for bypass.");
                 GameScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "StatusOkBrush");
             }
             else
             {
-                GameScanStatusText.Text = "بازی جدیدی پیدا نشد. میانبر یا فایل بازی را اینجا بکشید یا «+ افزودن بازی» را بزنید.";
+                GameScanStatusText.Text = T("بازی جدیدی پیدا نشد. میانبر یا فایل بازی را اینجا بکشید یا «+ افزودن بازی» را بزنید.", "No new games found. Drag & drop a game shortcut/executable or click '+ Add Game'.");
                 GameScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "SecondaryTextBrush");
             }
         }
         catch
         {
-            GameScanStatusText.Text = "در اسکن خودکار خطایی رخ داد. می‌توانید فایل بازی را به اینجا بکشید یا دستی اضافه کنید.";
+            GameScanStatusText.Text = T("در اسکن خودکار خطایی رخ داد. می‌توانید فایل بازی را به اینجا بکشید یا دستی اضافه کنید.", "Auto-scan error. You can drag & drop a game or add it manually.");
             GameScanStatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "StatusWarnBrush");
         }
         finally
         {
             ScanGamesBtn.IsEnabled = true;
-            ScanGamesBtn.Content = "اسکن هوشمند بازی‌ها";
+            ScanGamesBtn.Content = T("اسکن هوشمند", "Smart Scan");
         }
     }
 
@@ -1118,19 +1272,29 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.1.1",
+            Text = "Beshkan v0.2.0",
             Icon = LoadTrayIcon(),
             Visible = true
         };
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("نمایش پنجره بشکن", null, (_, _) => RestoreWindow()));
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("اتصال / قطع", null, (_, _) => Dispatcher.BeginInvoke(OnTrayToggleClicked)));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(T("نمایش پنجره بشکن", "Show Beshkan"), null, (_, _) => RestoreWindow()));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(T("اتصال / قطع", "Connect / Disconnect"), null, (_, _) => Dispatcher.BeginInvoke(OnTrayToggleClicked)));
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem("خروج کامل", null, (_, _) => Dispatcher.Invoke(ForceExit)));
+        menu.Items.Add(new System.Windows.Forms.ToolStripMenuItem(T("خروج کامل", "Exit"), null, (_, _) => Dispatcher.Invoke(ForceExit)));
 
         _trayIcon.ContextMenuStrip = menu;
         _trayIcon.DoubleClick += (_, _) => RestoreWindow();
+    }
+
+    private void RefreshTrayMenuLabels()
+    {
+        if (_trayIcon?.ContextMenuStrip is { Items.Count: >= 4 } strip)
+        {
+            strip.Items[0].Text = T("نمایش پنجره بشکن", "Show Beshkan");
+            strip.Items[1].Text = _isConnected ? T("قطع اتصال", "Disconnect") : T("اتصال", "Connect");
+            strip.Items[3].Text = T("خروج کامل", "Exit");
+        }
     }
 
     private async void OnTrayToggleClicked()
@@ -1143,7 +1307,7 @@ public partial class MainWindow : Window
             }
             catch
             {
-                SetUiFailedState("در قطع اتصال خطایی رخ داد.");
+                SetUiFailedState(T("در قطع اتصال خطایی رخ داد.", "Failed to disconnect cleanly."));
             }
         }
         else
@@ -1156,7 +1320,7 @@ public partial class MainWindow : Window
                 }
                 catch
                 {
-                    SetUiFailedState("در برقراری اتصال خطایی رخ داد.");
+                    SetUiFailedState(T("در برقراری اتصال خطایی رخ داد.", "Failed to establish connection."));
                 }
                 finally
                 {
@@ -1273,6 +1437,7 @@ public partial class MainWindow : Window
         _verifier.Dispose();
         _soundPlayer.Dispose();
         _udpDesync.Dispose();
+        _kernelShield.Dispose();
         DetachWindowHook();
     }
 }

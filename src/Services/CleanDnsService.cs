@@ -186,7 +186,26 @@ namespace Beshkan.Services
             "googlevideo.com",
             "googleusercontent.com",
             "youtubei.googleapis.com",
-            "youtube-nocookie.com"
+            "youtube.googleapis.com",
+            "youtube-nocookie.com",
+            "gvt1.com"
+        };
+
+        private static readonly string[] SteamDomains = new[]
+        {
+            "store.steampowered.com",
+            "steampowered.com",
+            "steamcommunity.com",
+            "steamstatic.com",
+            "steamcontent.com",
+            "steamgames.com",
+            "steamusercontent.com"
+        };
+
+        private static readonly string[] RobloxDomains = new[]
+        {
+            "roblox.com",
+            "rbxcdn.com"
         };
 
         private static readonly string[] TwitterCdnDomains = new[]
@@ -456,7 +475,25 @@ namespace Beshkan.Services
             "142.251.153.4",
             "142.251.152.4",
             "142.251.151.4",
-            "172.217.171.78"
+            "172.217.171.78",
+            "142.250.185.14",
+            "142.250.186.46",
+            "172.217.168.14"
+        };
+
+        private static readonly string[] SteamIps = new[]
+        {
+            "23.214.122.40",
+            "23.214.122.41",
+            "104.96.143.153",
+            "155.133.248.100"
+        };
+
+        private static readonly string[] RobloxIps = new[]
+        {
+            "128.116.102.3",
+            "128.116.114.3",
+            "128.116.127.3"
         };
 
         private static readonly string[] TwitterCdnIps = new[]
@@ -607,15 +644,147 @@ namespace Beshkan.Services
             "https://9.9.9.9/dns-query",
             "https://94.140.14.14/dns-query",
             "https://dns.google/dns-query",
-            "https://dns.adguard-dns.com/dns-query"
+            "https://dns.adguard-dns.com/dns-query",
+            "https://doh.dns.sb/dns-query",
+            "https://dns.quad9.net/dns-query",
+            "https://freedns.controld.com/p0"
+        };
+
+        private static readonly IPEndPoint[] GamingAntiSanctionEndpoints = new[]
+        {
+            new IPEndPoint(IPAddress.Parse("78.157.42.100"), 53),
+            new IPEndPoint(IPAddress.Parse("78.157.42.101"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.10"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.11"), 53),
+            new IPEndPoint(IPAddress.Parse("94.103.125.157"), 53),
+            new IPEndPoint(IPAddress.Parse("94.103.125.158"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.202"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.102"), 53),
+            new IPEndPoint(IPAddress.Parse("178.22.122.100"), 53),
+            new IPEndPoint(IPAddress.Parse("185.51.200.2"), 53),
+            new IPEndPoint(IPAddress.Parse("185.55.226.26"), 53),
+            new IPEndPoint(IPAddress.Parse("185.55.225.25"), 53),
+            new IPEndPoint(IPAddress.Parse("85.15.1.14"), 53),
+            new IPEndPoint(IPAddress.Parse("85.15.1.15"), 53)
+        };
+
+        private static readonly IPEndPoint[] GeneralAntiSanctionEndpoints = new[]
+        {
+            new IPEndPoint(IPAddress.Parse("10.202.10.202"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.102"), 53),
+            new IPEndPoint(IPAddress.Parse("178.22.122.100"), 53),
+            new IPEndPoint(IPAddress.Parse("185.51.200.2"), 53),
+            new IPEndPoint(IPAddress.Parse("185.55.226.26"), 53),
+            new IPEndPoint(IPAddress.Parse("185.55.225.25"), 53),
+            new IPEndPoint(IPAddress.Parse("78.157.42.100"), 53),
+            new IPEndPoint(IPAddress.Parse("78.157.42.101"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.10"), 53),
+            new IPEndPoint(IPAddress.Parse("10.202.10.11"), 53),
+            new IPEndPoint(IPAddress.Parse("94.103.125.157"), 53),
+            new IPEndPoint(IPAddress.Parse("94.103.125.158"), 53)
+        };
+
+        private static readonly string[] AntiSanctionDohEndpoints = new[]
+        {
+            "https://dns.403.online/dns-query"
+        };
+
+        private static readonly string[] IranCensoredExclusionDomains = new[]
+        {
+            "discord.com", "discord.gg", "discordapp.com", "discordapp.net", "discord.media", "discordcdn.com",
+            "discord.co", "discord.gift", "discord.new", "discord.design", "discord.dev", "discordstatus.com",
+            "dis.gd", "inv.wtf", "discordsays.com", "cloudflare-ech.com",
+            "youtube.com", "youtu.be", "googlevideo.com", "ytimg.com", "ggpht.com", "googleusercontent.com",
+            "youtubei.googleapis.com", "youtube-nocookie.com", "youtube.googleapis.com", "gvt1.com",
+            "instagram.com", "cdninstagram.com", "threads.net", "threads.com",
+            "whatsapp.com", "whatsapp.net", "wa.me",
+            "telegram.org", "t.me", "telegram.me", "telesco.pe", "cdn-telegram.org", "telegram-cdn.org",
+            "telegra.ph", "tx.me", "tg.dev", "tdesktop.com",
+            "x.com", "twitter.com", "twimg.com", "t.co",
+            "twitch.tv", "jtvnw.net", "ttvnw.net", "twitchcdn.net",
+            "reddit.com", "redd.it", "redditstatic.com", "redditmedia.com",
+            "facebook.com", "messenger.com", "fbcdn.net", "fbsbx.com", "facebook.net",
+            "soundcloud.com", "sndcdn.com",
+            "pinterest.com", "pinimg.com", "pin.it",
+            "tiktok.com", "tiktokcdn.com", "tiktokv.com", "ttwstatic.com", "musical.ly",
+            "kick.com", "ivschannels.net", "pusher.com",
+            "roblox.com", "rbxcdn.com",
+            "steamcommunity.com", "steampowered.com", "steamstatic.com", "steamcontent.com", "steamgames.com",
+            "steam-chat.com", "steamusercontent.com", "valvesoftware.com",
+            "i.scdn.co", "mosaic.scdn.co", "daily-mix.scdn.co", "newjams-images.scdn.co",
+            "audio-fa.scdn.co", "audio4-fa.scdn.co", "heads-fa.scdn.co",
+            "seeded-session-images.scdn.co", "thisis-images.scdn.co", "lineup-images.scdn.co",
+            "charts-images.scdn.co", "canvaz.scdn.co", "encore.scdn.co", "misc.scdn.co",
+            "profile-images.scdn.co", "t.scdn.co", "p.scdn.co", "pl.scdn.co", "heads-ak.scdn.co",
+            "audio-ak.scdn.co", "scdn.co", "spotifycdn.com",
+            "audio-ak-spotify-com.akamaized.net", "audio4-ak-spotify-com.akamaized.net",
+            "audio-akp-bbr-spotify-com.akamaized.net", "heads-ak-spotify-com.akamaized.net"
+        };
+
+        private static readonly string[] GamingSanctionDomains = new[]
+        {
+            "riotgames.com", "riotcdn.net", "pvp.net", "playvalorant.com", "valorant.com",
+            "leagueoflegends.com", "lolesports.com", "rgpub.io",
+            "epicgames.com", "epicgames.dev", "epicgamescdn.com", "unrealengine.com",
+            "epicgames-download1.akamaized.net", "egdownload.fastly-edge.com",
+            "fortnite.com", "rocketleague.com", "psyonix.com", "easy.ac", "eac-cdn.com",
+            "rockstargames.com", "rsg.sc", "take2games.com",
+            "gamedownloads-rockstargames-com.akamaized.net",
+            "media-rockstargames-com.akamaized.net",
+            "videos-rockstargames-com.akamaized.net",
+            "ea.com", "origin.com", "respawn.com", "electronicarts.com", "tnt-ea.com",
+            "battlefield.com", "origin-a.akamaihd.net", "eaassets-a.akamaihd.net",
+            "battle.net", "blizzard.com", "activision.com", "callofduty.com", "overwatch.com",
+            "demonware.net", "blzddist1-a.akamaihd.net",
+            "ubisoft.com", "ubi.com", "uplay.com", "rainbow6.com", "battleye.com",
+            "xboxlive.com", "xbox.com", "playfabapi.com",
+            "minecraft.net", "mojang.com", "minecraftservices.com",
+            "pubg.com", "krafton.com", "battlegrounds.com",
+            "warframe.com", "digitalextremes.com",
+            "deadbydaylight.com", "bhvr.com",
+            "pathofexile.com", "pathofexile2.com",
+            "faceit.com", "faceit-cdn.net",
+            "gog.com", "gogalaxy.com",
+            "hoyoverse.com", "mihoyo.com", "hoyolab.com", "starrail.com",
+            "kurogames.com",
+            "curseforge.com", "modrinth.com",
+            "fivem.net", "cfx.re"
+        };
+
+        private static readonly string[] GeneralSanctionDomains = new[]
+        {
+            "chatgpt.com", "openai.com", "oaistatic.com", "oaiusercontent.com", "sora.com",
+            "gemini.google.com", "aistudio.google.com", "generativelanguage.googleapis.com",
+            "makersuite.google.com", "notebooklm.google.com", "ai.google.dev",
+            "alkalimakersuite-pa.clients6.google.com", "proactivebackend-pa.googleapis.com",
+            "signaler-pa.clients6.google.com", "bard.google.com",
+            "claude.ai", "anthropic.com", "claudeusercontent.com",
+            "docker.io", "docker.com", "ghcr.io",
+            "api.githubcopilot.com", "copilot-proxy.githubusercontent.com",
+            "cursor.sh", "cursor.com",
+            "huggingface.co", "cdn-lfs.huggingface.co",
+            "npmjs.org", "pypi.org", "files.pythonhosted.org",
+            "gitlab.com", "developers.google.com", "marketplace.visualstudio.com",
+            "open.spotify.com", "spotify.com", "accounts.spotify.com",
+            "api.spotify.com", "api-partner.spotify.com", "spclient.wg.spotify.com",
+            "gew1-spclient.spotify.com", "gae2-spclient.spotify.com", "guc3-spclient.spotify.com",
+            "gew4-spclient.spotify.com", "apresolve.spotify.com", "ap.spotify.com",
+            "resolve.spotify.com", "login5.spotify.com", "clienttoken.spotify.com",
+            "dealer.spotify.com", "gew1-dealer.spotify.com", "guc3-dealer.spotify.com",
+            "gae2-dealer.spotify.com", "gew4-dealer.spotify.com",
+            "xpui.app.spotify.com", "spoti.fi"
         };
 
         private static readonly IPAddress TurkTelekomBlockIPv6 = IPAddress.Parse("2a01:358:4014:a00::3");
 
-        private readonly ConcurrentDictionary<string, (IPAddress[] Ips, DateTimeOffset ExpiresAt)> _cache = new(StringComparer.OrdinalIgnoreCase);
+        private readonly ConcurrentDictionary<string, (IPAddress[] Ips, DateTimeOffset ExpiresAt, bool IsAntiSanction)> _cache = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, Lazy<Task<IPAddress[]>>> _inflight = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<int, HttpClient> _httpClients = new();
+        private readonly ConcurrentDictionary<uint, byte> _antiSanctionProxyIps = new();
         private readonly CancellationTokenSource _disposeCts = new();
+        private volatile IPEndPoint[] _workingGamingAntiSanction = Array.Empty<IPEndPoint>();
+        private volatile IPEndPoint[] _workingGeneralAntiSanction = Array.Empty<IPEndPoint>();
+        private volatile bool _antiSanctionDohAvailable;
         private long _dohResolutionCount;
         private long _edgeFallbackCount;
         private int _edgeRoundRobinIndex;
@@ -626,6 +795,121 @@ namespace Beshkan.Services
         public string LastDohSummary => _lastDohSummary;
         public long DohResolutionCount => Interlocked.Read(ref _dohResolutionCount);
         public long EdgeFallbackCount => Interlocked.Read(ref _edgeFallbackCount);
+        public bool HasWorkingAntiSanctionDns =>
+            _workingGamingAntiSanction.Length > 0 || _workingGeneralAntiSanction.Length > 0 || _antiSanctionDohAvailable;
+
+        public static bool IsGamingSanctionDomain(string? host)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                return false;
+            }
+
+            string normalized = host.Trim().TrimEnd('.');
+            if (MatchesAnyDomain(normalized, IranCensoredExclusionDomains))
+            {
+                return false;
+            }
+
+            return MatchesAnyDomain(normalized, GamingSanctionDomains);
+        }
+
+        public static bool IsSanctionBypassDomain(string? host)
+        {
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                return false;
+            }
+
+            string normalized = host.Trim().TrimEnd('.');
+            if (MatchesAnyDomain(normalized, IranCensoredExclusionDomains))
+            {
+                return false;
+            }
+
+            return MatchesAnyDomain(normalized, GamingSanctionDomains)
+                || MatchesAnyDomain(normalized, GeneralSanctionDomains);
+        }
+
+        public static bool IsAntiSanctionRangeIPv4(IPAddress? address)
+        {
+            if (address is null || address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+
+            Span<byte> bytes = stackalloc byte[4];
+            if (!address.TryWriteBytes(bytes, out _))
+            {
+                return false;
+            }
+
+            return bytes[0] == 10 && bytes[1] == 202;
+        }
+
+        public static bool IsValidAntiSanctionIPv4(IPAddress? address)
+        {
+            if (address is null || address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+
+            if (IsAntiSanctionRangeIPv4(address))
+            {
+                return true;
+            }
+
+            return !IsPoisonedOrInvalidIPv4(address);
+        }
+
+        public static uint IPv4ToBigEndianUInt32(IPAddress address)
+        {
+            Span<byte> b = stackalloc byte[4];
+            address.TryWriteBytes(b, out _);
+            return ((uint)b[0] << 24) | ((uint)b[1] << 16) | ((uint)b[2] << 8) | b[3];
+        }
+
+        public bool IsKnownAntiSanctionProxyIp(uint ipv4Be)
+        {
+            byte b0 = (byte)(ipv4Be >> 24);
+            byte b1 = (byte)((ipv4Be >> 16) & 0xFF);
+            if (b0 == 10 && b1 == 202)
+            {
+                return true;
+            }
+
+            return _antiSanctionProxyIps.ContainsKey(ipv4Be);
+        }
+
+        public bool IsKnownAntiSanctionProxyIp(IPAddress address)
+        {
+            if (address is null || address.AddressFamily != AddressFamily.InterNetwork)
+            {
+                return false;
+            }
+
+            return IsKnownAntiSanctionProxyIp(IPv4ToBigEndianUInt32(address));
+        }
+
+        public bool TryGetCachedIPv4(string host, out IPAddress[] ips, out bool isAntiSanction)
+        {
+            ips = Array.Empty<IPAddress>();
+            isAntiSanction = false;
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                return false;
+            }
+
+            string normalized = host.Trim().TrimEnd('.');
+            if (_cache.TryGetValue(normalized, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow && cached.Ips.Length > 0)
+            {
+                ips = cached.Ips;
+                isAntiSanction = cached.IsAntiSanction;
+                return true;
+            }
+
+            return false;
+        }
 
         public static bool IsPoisonedOrInvalidIPv4(IPAddress address)
         {
@@ -739,7 +1023,13 @@ namespace Beshkan.Services
             return list.Length > 0 ? list[0] : null;
         }
 
-        public static IPAddress[] ParseCleanIPv4List(byte[] packet, ushort? expectedTransactionId = null)
+        public static IPAddress[] ParseCleanIPv4List(byte[] packet, ushort? expectedTransactionId = null) =>
+            ParseIPv4ListInternal(packet, expectedTransactionId, allowAntiSanctionRange: false);
+
+        public static IPAddress[] ParseAntiSanctionIPv4List(byte[] packet, ushort? expectedTransactionId = null) =>
+            ParseIPv4ListInternal(packet, expectedTransactionId, allowAntiSanctionRange: true);
+
+        private static IPAddress[] ParseIPv4ListInternal(byte[] packet, ushort? expectedTransactionId, bool allowAntiSanctionRange)
         {
             if (packet is null || packet.Length < 12)
             {
@@ -812,7 +1102,8 @@ namespace Beshkan.Services
                 if (type == 1 && cls == 1 && rdlength == 4)
                 {
                     var ip = new IPAddress(packet.AsSpan(offset, 4));
-                    if (!IsPoisonedOrInvalidIPv4(ip) && !results.Contains(ip))
+                    bool valid = allowAntiSanctionRange ? IsValidAntiSanctionIPv4(ip) : !IsPoisonedOrInvalidIPv4(ip);
+                    if (valid && !results.Contains(ip))
                     {
                         results.Add(ip);
                         if (results.Count >= 8)
@@ -1045,6 +1336,16 @@ namespace Beshkan.Services
                 return YouTubeIps;
             }
 
+            if (MatchesAnyDomain(normalized, SteamDomains))
+            {
+                return SteamIps;
+            }
+
+            if (MatchesAnyDomain(normalized, RobloxDomains))
+            {
+                return RobloxIps;
+            }
+
             if (MatchesAnyDomain(normalized, TwitterCdnDomains))
             {
                 return TwitterCdnIps;
@@ -1178,7 +1479,7 @@ namespace Beshkan.Services
             }
 
             rotated.Add(failedIp);
-            _cache[normalized] = (rotated.ToArray(), entry.ExpiresAt);
+            _cache[normalized] = (rotated.ToArray(), entry.ExpiresAt, entry.IsAntiSanction);
         }
 
         public async Task<IPAddress?> ResolveIPv4Async(string host, int backendSocksPort, CancellationToken token)
@@ -1201,7 +1502,7 @@ namespace Beshkan.Services
 
             if (IPAddress.TryParse(normalized, out var directIp))
             {
-                return !IsPoisonedOrInvalidIPv4(directIp) ? new[] { directIp } : Array.Empty<IPAddress>();
+                return IsValidAntiSanctionIPv4(directIp) ? new[] { directIp } : Array.Empty<IPAddress>();
             }
 
             if (_cache.TryGetValue(normalized, out var cached) && cached.ExpiresAt > DateTimeOffset.UtcNow)
@@ -1267,6 +1568,207 @@ namespace Beshkan.Services
             }
         }
 
+        public async Task<bool> ProbeAntiSanctionDnsAsync(CancellationToken token)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+
+            using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+            probeCts.CancelAfter(TimeSpan.FromMilliseconds(1100));
+
+            var gamingTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(GamingAntiSanctionEndpoints.Length);
+            ushort gamingId = (ushort)(((uint)Interlocked.Increment(ref _dnsQueryId) & 0xFFFFu) | 1u);
+            byte[] gamingQuery = BuildDnsQuery("store.epicgames.com", gamingId);
+            foreach (var ep in GamingAntiSanctionEndpoints)
+            {
+                gamingTasks.Add(ProbeSingleAntiSanctionUdpAsync(ep, gamingQuery, gamingId, probeCts.Token));
+            }
+
+            var generalTasks = new List<Task<(IPEndPoint Endpoint, long RttMs)?>>(GeneralAntiSanctionEndpoints.Length);
+            ushort generalId = (ushort)(((uint)Interlocked.Increment(ref _dnsQueryId) & 0xFFFFu) | 1u);
+            byte[] generalQuery = BuildDnsQuery("api.openai.com", generalId);
+            foreach (var ep in GeneralAntiSanctionEndpoints)
+            {
+                generalTasks.Add(ProbeSingleAntiSanctionUdpAsync(ep, generalQuery, generalId, probeCts.Token));
+            }
+
+            var dohTask = ProbeAntiSanctionDohAsync(BuildDnsQuery("api.openai.com"), probeCts.Token);
+            await Task.WhenAll(Task.WhenAll(gamingTasks), Task.WhenAll(generalTasks), dohTask).ConfigureAwait(false);
+
+            var gamingWinners = gamingTasks
+                .Where(t => t.IsCompletedSuccessfully && t.Result.HasValue)
+                .Select(t => t.Result!.Value)
+                .OrderBy(x => x.RttMs)
+                .Select(x => x.Endpoint)
+                .ToArray();
+
+            var generalWinners = generalTasks
+                .Where(t => t.IsCompletedSuccessfully && t.Result.HasValue)
+                .Select(t => t.Result!.Value)
+                .OrderBy(x => x.RttMs)
+                .Select(x => x.Endpoint)
+                .ToArray();
+
+            _workingGamingAntiSanction = gamingWinners;
+            _workingGeneralAntiSanction = generalWinners;
+            _antiSanctionDohAvailable = dohTask.IsCompletedSuccessfully && dohTask.Result;
+            return HasWorkingAntiSanctionDns;
+        }
+
+        private static async Task<(IPEndPoint Endpoint, long RttMs)?> ProbeSingleAntiSanctionUdpAsync(
+            IPEndPoint endpoint,
+            byte[] query,
+            ushort expectedId,
+            CancellationToken token)
+        {
+            try
+            {
+                var sw = System.Diagnostics.Stopwatch.StartNew();
+                using var udp = new UdpClient(AddressFamily.InterNetwork);
+                await udp.SendAsync(query, endpoint, token).ConfigureAwait(false);
+                var response = await udp.ReceiveAsync(token).ConfigureAwait(false);
+                sw.Stop();
+                if (!response.RemoteEndPoint.Address.Equals(endpoint.Address))
+                {
+                    return null;
+                }
+
+                var parsed = ParseAntiSanctionIPv4List(response.Buffer, expectedId);
+                return parsed.Length > 0 ? (endpoint, Math.Max(1, sw.ElapsedMilliseconds)) : null;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async Task<bool> ProbeAntiSanctionDohAsync(byte[] query, CancellationToken token)
+        {
+            try
+            {
+                var client = GetOrCreateHttpClient(0);
+                foreach (string endpoint in AntiSanctionDohEndpoints)
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/dns-message"));
+                    var content = new ByteArrayContent(query);
+                    content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+                    request.Content = content;
+
+                    using var response = await client.SendAsync(request, token).ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        continue;
+                    }
+
+                    byte[] body = await response.Content.ReadAsByteArrayAsync(token).ConfigureAwait(false);
+                    if (ParseAntiSanctionIPv4List(body).Length > 0)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
+        }
+
+        private async Task<IPAddress[]> QueryAntiSanctionPoolAsync(string normalized, byte[] query, ushort queryId, bool gamingPriority, CancellationToken token)
+        {
+            var pool = gamingPriority ? _workingGamingAntiSanction : _workingGeneralAntiSanction;
+            if (pool.Length == 0)
+            {
+                pool = gamingPriority ? _workingGeneralAntiSanction : _workingGamingAntiSanction;
+            }
+
+            int take = Math.Min(pool.Length, 4);
+            if (take > 0)
+            {
+                using var raceCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                raceCts.CancelAfter(TimeSpan.FromMilliseconds(950));
+                var winnerTcs = new TaskCompletionSource<IPAddress[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var tasks = new List<Task>(take);
+
+                for (int i = 0; i < take; i++)
+                {
+                    var ep = pool[i];
+                    tasks.Add(QuerySingleAntiSanctionUdpAsync(ep, query, queryId, winnerTcs, raceCts));
+                }
+
+                await Task.WhenAll(tasks).ConfigureAwait(false);
+                if (winnerTcs.Task.IsCompletedSuccessfully && winnerTcs.Task.Result is { Length: > 0 } winner)
+                {
+                    return winner;
+                }
+            }
+
+            if (_antiSanctionDohAvailable)
+            {
+                try
+                {
+                    using var dohCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    dohCts.CancelAfter(TimeSpan.FromMilliseconds(1300));
+                    var client = GetOrCreateHttpClient(0);
+                    foreach (string endpoint in AntiSanctionDohEndpoints)
+                    {
+                        using var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+                        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/dns-message"));
+                        var content = new ByteArrayContent(BuildDnsQuery(normalized));
+                        content.Headers.ContentType = new MediaTypeHeaderValue("application/dns-message");
+                        request.Content = content;
+
+                        using var response = await client.SendAsync(request, dohCts.Token).ConfigureAwait(false);
+                        if (!response.IsSuccessStatusCode)
+                        {
+                            continue;
+                        }
+
+                        byte[] body = await response.Content.ReadAsByteArrayAsync(dohCts.Token).ConfigureAwait(false);
+                        var parsed = ParseAntiSanctionIPv4List(body);
+                        if (parsed.Length > 0)
+                        {
+                            return parsed;
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return Array.Empty<IPAddress>();
+        }
+
+        private static async Task QuerySingleAntiSanctionUdpAsync(
+            IPEndPoint endpoint,
+            byte[] query,
+            ushort expectedId,
+            TaskCompletionSource<IPAddress[]?> winnerTcs,
+            CancellationTokenSource raceCts)
+        {
+            try
+            {
+                using var udp = new UdpClient(AddressFamily.InterNetwork);
+                await udp.SendAsync(query, endpoint, raceCts.Token).ConfigureAwait(false);
+                var response = await udp.ReceiveAsync(raceCts.Token).ConfigureAwait(false);
+                if (!response.RemoteEndPoint.Address.Equals(endpoint.Address))
+                {
+                    return;
+                }
+
+                var parsed = ParseAntiSanctionIPv4List(response.Buffer, expectedId);
+                if (parsed.Length > 0 && winnerTcs.TrySetResult(parsed))
+                {
+                    try { raceCts.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                }
+            }
+            catch
+            {
+            }
+        }
+
         private sealed record DnsResolutionResult(IPAddress[] Ips, bool AuthoritativeEmpty, string Summary);
 
         private async Task<IPAddress[]> ResolveCoreAsync(string normalized, int backendSocksPort, CancellationToken token)
@@ -1288,6 +1790,27 @@ namespace Beshkan.Services
                 return Array.Empty<IPAddress>();
             }
 
+            if (IsSanctionBypassDomain(normalized) && HasWorkingAntiSanctionDns)
+            {
+                bool gamingPriority = IsGamingSanctionDomain(normalized);
+                var antiSanctionIps = await QueryAntiSanctionPoolAsync(normalized, query, queryId, gamingPriority, token).ConfigureAwait(false);
+                if (antiSanctionIps.Length > 0)
+                {
+                    for (int i = 0; i < antiSanctionIps.Length; i++)
+                    {
+                        if (antiSanctionIps[i].AddressFamily == AddressFamily.InterNetwork)
+                        {
+                            _antiSanctionProxyIps[IPv4ToBigEndianUInt32(antiSanctionIps[i])] = 1;
+                        }
+                    }
+
+                    Interlocked.Increment(ref _dohResolutionCount);
+                    _lastDohSummary = gamingPriority ? "smart-dns (gaming)" : "smart-dns (anti-sanction)";
+                    _cache[normalized] = (antiSanctionIps, DateTimeOffset.UtcNow.AddMinutes(5), true);
+                    return antiSanctionIps;
+                }
+            }
+
             bool dohAuthoritativeEmpty;
             using (var raceCts = CancellationTokenSource.CreateLinkedTokenSource(token))
             {
@@ -1302,7 +1825,7 @@ namespace Beshkan.Services
                 {
                     Interlocked.Increment(ref _dohResolutionCount);
                     _lastDohSummary = winner.Summary;
-                    _cache[normalized] = (winner.Ips, DateTimeOffset.UtcNow.AddMinutes(10));
+                    _cache[normalized] = (winner.Ips, DateTimeOffset.UtcNow.AddMinutes(10), false);
                     return winner.Ips;
                 }
 
@@ -1312,7 +1835,7 @@ namespace Beshkan.Services
             if (dohAuthoritativeEmpty)
             {
                 _lastDohSummary = "nxdomain";
-                _cache[normalized] = (Array.Empty<IPAddress>(), DateTimeOffset.UtcNow.AddSeconds(30));
+                _cache[normalized] = (Array.Empty<IPAddress>(), DateTimeOffset.UtcNow.AddSeconds(30), false);
                 return Array.Empty<IPAddress>();
             }
 
@@ -1320,7 +1843,7 @@ namespace Beshkan.Services
             {
                 Interlocked.Increment(ref _edgeFallbackCount);
                 _lastDohSummary = "edge-fallback";
-                _cache[normalized] = (edgeIps, DateTimeOffset.UtcNow.AddSeconds(30));
+                _cache[normalized] = (edgeIps, DateTimeOffset.UtcNow.AddSeconds(30), false);
                 return edgeIps;
             }
 
@@ -1347,7 +1870,7 @@ namespace Beshkan.Services
                 {
                     var arr = cleanOs.ToArray();
                     _lastDohSummary = "system-dns";
-                    _cache[normalized] = (arr, DateTimeOffset.UtcNow.AddMinutes(5));
+                    _cache[normalized] = (arr, DateTimeOffset.UtcNow.AddMinutes(5), false);
                     return arr;
                 }
             }
@@ -1769,6 +2292,7 @@ namespace Beshkan.Services
         public void ClearCache()
         {
             _cache.Clear();
+            _antiSanctionProxyIps.Clear();
         }
 
         public void Dispose()

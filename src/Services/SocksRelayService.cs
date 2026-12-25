@@ -284,7 +284,7 @@ namespace Beshkan.Services
                 portHi = addrAndPort[4];
                 portLo = addrAndPort[5];
 
-                if (cmd == 0x01 && CleanDnsService.IsPoisonedOrInvalidIPv4(new IPAddress(addrAndPort.AsSpan(0, 4))))
+                if (cmd == 0x01 && !CleanDnsService.IsValidAntiSanctionIPv4(new IPAddress(addrAndPort.AsSpan(0, 4))))
                 {
                     byte[] blockedReply = new byte[] { 0x05, 0x02, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
                     await clientStream.WriteAsync(blockedReply, token).ConfigureAwait(false);
@@ -478,7 +478,7 @@ namespace Beshkan.Services
                     return null;
                 }
             }
-            else if (CleanDnsService.IsPoisonedOrInvalidIPv4(new IPAddress(portAndIp.AsSpan(2, 4))))
+            else if (!CleanDnsService.IsValidAntiSanctionIPv4(new IPAddress(portAndIp.AsSpan(2, 4))))
             {
                 byte[] rejected = new byte[] { 0x00, 0x5B, 0, 0, 0, 0, 0, 0 };
                 await clientStream.WriteAsync(rejected, token).ConfigureAwait(false);
@@ -806,6 +806,38 @@ namespace Beshkan.Services
             bool isDirectIpv4 = IPAddress.TryParse(host, out var directIp) && directIp.AddressFamily == AddressFamily.InterNetwork;
 
             IPAddress[] candidates = await _dnsService.ResolveIPv4CandidatesAsync(host, backendPort, token).ConfigureAwait(false);
+            if (cmd == 0x01)
+            {
+                for (int i = 0; i < candidates.Length && i < MaxCandidateAttempts; i++)
+                {
+                    IPAddress ip = candidates[i];
+                    if (ip.AddressFamily != AddressFamily.InterNetwork || !_dnsService.IsKnownAntiSanctionProxyIp(ip))
+                    {
+                        continue;
+                    }
+
+                    using var directCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    directCts.CancelAfter(BackendAttemptTimeoutMs);
+                    var directClient = new TcpClient { NoDelay = true };
+                    try
+                    {
+                        await directClient.ConnectAsync(ip, port, directCts.Token).ConfigureAwait(false);
+                        byte[] granted = new byte[] { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 };
+                        return (directClient, granted);
+                    }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested)
+                    {
+                        directClient.Dispose();
+                        throw;
+                    }
+                    catch
+                    {
+                        directClient.Dispose();
+                        _dnsService.ReportIpFailure(host, ip);
+                    }
+                }
+            }
+
             var attempts = new List<(IPAddress? Ip, byte[] Request)>(MaxCandidateAttempts + 1);
 
             int count = Math.Min(candidates.Length, MaxCandidateAttempts);

@@ -8,73 +8,99 @@ public static class BypassCatalog
     {
         new()
         {
-            Name = "اصلی ایران (TLS Split + Desync)",
-            Description = "تفکیک بومی SNI، فریب چندمرحله‌ای پروکسی و محافظت صوتی UDP",
+            Name = "فراگیر ایران (Universal Multi-Split)",
+            Description = "بهینه‌ترین ترکیب تفکیک چندبخشی SNI، حذف QUIC و Split-DNS برای همه اپراتورها",
             EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -d 3+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d -A torst,ssl_err -r 1+s -o 1 -M h,d"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1:4:8+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1+s -d 3+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.MultiSplit, "www.arvancloud.ir", 5, true)
         },
         new()
         {
             Name = "خط ثابت (Shatel / TCI)",
-            Description = "بهینه‌شده برای اینترنت ثابت شاتل، مخابرات و فیبر با SNI ابرآروان و -L 1",
+            Description = "بهینه‌شده برای شاتل، مخابرات و فیبر با Fake SNI ابرآروان و -L 1",
             EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -f -1+s -t 5 -Q rand -n www.arvancloud.ir -M h,d -A torst,ssl_err -r 1+s -d 1+s -s 3+s -M h,d -A torst,ssl_err -r 1+s -s 1:4:8+s -o 1 -M h,d"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -f -1+s -t 5 -Q rand -n www.arvancloud.ir -M h,d -A torst,redirect,ssl_err -r 1+s -d 1+s -s 3+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1:4:8+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeDomesticTtlSplit, "www.arvancloud.ir", 5, true)
         },
         new()
         {
-            Name = "موبایل (MCI / Irancell)",
-            Description = "بهینه‌شده برای همراه اول، ایرانسل و رایتل بدون نیاز به درایور",
-            EngineArguments = string.Empty,
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1:6:4+s -M h,d -A torst,ssl_err -r 1+s -f -1+s -t 4 -Q rand -n www.aparat.com -M h,d -A torst,ssl_err -r 1+s -d 1+s -s 3+s -o 1 -M h,d"
-        },
-        new()
-        {
-            Name = "SNI داخلی (Domestic SNI)",
-            Description = "فریب چندمرحله‌ای با SNI داخلی برای اپراتورهای محدود",
-            EngineArguments = string.Empty,
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -f -1+s -t 6 -Q rand -n www.snapp.ir -s 1+s -M h,d -A torst,ssl_err -r 1+s -s 1:4:8+s -f -1+s -t 8 -Q rand -n www.aparat.com -M h,d"
-        },
-        new()
-        {
-            Name = "تفکیک بومی (Native Split)",
-            Description = "تفکیک سبک هسته همراه با جداسازی SNI مناسب شبکه‌های پایدار",
+            Name = "موبایل (MCI / Irancell / Rightel)",
+            Description = "تفکیک چندمرحله‌ای SNI و جعل آپارات ویژه همراه اول، ایرانسل و رایتل",
             EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -r 1+s -s 1+s -M h,d"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1:6:4+s -M h,d -A torst,redirect,ssl_err -r 1+s -f -1+s -t 4 -Q rand -n www.aparat.com -M h,d -A torst,redirect,ssl_err -r 1+s -d 1+s -s 3+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeDomesticTtlDisorder, "www.aparat.com", 4, true)
         },
         new()
         {
-            Name = "پروکسی خالص (بدون درایور - Multi-Split)",
-            Description = "فعال‌سازی سریع عبور از فیلتر بدون نیاز به درایور WinDivert",
-            EngineArguments = string.Empty,
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -d 3+s -M h,d -A torst,ssl_err -r 1+s -o 1 -M h,d"
+            Name = "ضد فیلتر شدید (MCI / TCI Aggressive)",
+            Description = "ارسال بسته‌های جعلی BadSum + WrongSeq همراه با Disorder برای خطوط بسیار محدود",
+            EngineArguments = "-9 --fake-gen 10 --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -d 1+s -s 1:3:5+s -M h,d,r -A torst,redirect,ssl_err -r 1+s -f -1+s -t 5 -Q rand -n www.aparat.com -d 2+s -M h,d -A torst,redirect,ssl_err -o 1 -r 1+s -s 1+s -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumWrongSeqDisorder, "www.aparat.com", 5, true)
         },
         new()
         {
-            Name = "پروکسی جعل SNI پیشرفته (Forward Fake SNI)",
-            Description = "جعل SNI چندمرحله‌ای در حالت پروکسی برای اپراتورهای محدود",
-            EngineArguments = string.Empty,
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -f -1+s -t 8 -Q rand -n www.google.com -A t,s -r 1+s -s 1+s -f -1+s -t 10 -Q rand -n cdn.jsdelivr.net -M h,d"
+            Name = "آسیاتک و های‌وب (Asiatech / HiWeb / ParsOnline)",
+            Description = "مناسب آسیاتک، های‌وب، پارس‌آنلاین و پیشگامان با BadSum و Disorder",
+            EngineArguments = "-5 --wrong-chksum --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 2:3:5+s -d 2+s -M h,d -A torst,redirect,ssl_err -r 1+s -f -1+s -t 6 -Q rand -n www.digikala.com -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumDisorder, "www.digikala.com", 6, true)
+        },
+        new()
+        {
+            Name = "مبین‌نت و زیتل (MobinNet / Zitel / TD-LTE)",
+            Description = "مناسب شبکه‌های TD-LTE و رایتل با Fake TTL کوتاه و تفکیک معکوس",
+            EngineArguments = "-5 --wrong-chksum --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -f -1+s -t 4 -Q rand -n www.snapp.ir -d 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1:4:8+s -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -d 2+s -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeDomesticTtlDisorder, "www.snapp.ir", 4, true)
+        },
+        new()
+        {
+            Name = "SNI داخلی چندمرحله‌ای (Domestic SNI Cascade)",
+            Description = "فریب چندمرحله‌ای با SNIهای داخلی اسنپ و آپارات برای اپراتورهای سخت‌گیر",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -f -1+s -t 6 -Q rand -n www.snapp.ir -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1:4:8+s -f -1+s -t 8 -Q rand -n www.aparat.com -M h,d -A torst,redirect,ssl_err -r 1+s -s 1+s -f -1+s -t 5 -Q rand -n www.digikala.com -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeDomesticTtlSplit, "www.digikala.com", 6, true)
         },
         new()
         {
             Name = "حالت معکوس تطبیقی (Adaptive Disorder)",
-            Description = "تفکیک معکوس هسته با Wrong Checksum و جعل TTL کوتاه",
+            Description = "تفکیک معکوس هسته با Wrong Checksum و جعل Cloudflare",
             EngineArguments = "-5 --wrong-chksum --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -s 1+s -d 3+s -r 1+s -M h,d -A torst,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -s 1+s -d 3+s -r 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1+s -f -1+s -t 6 -Q rand -n speed.cloudflare.com -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumDisorder, "speed.cloudflare.com", 6, true)
         },
         new()
         {
-            Name = "حالت ایمن مستقیم (Direct Safe Mode)",
-            Description = "ارسال بسته‌های جعلی هسته با تفکیک معکوس و DisOOB پشتیبان",
+            Name = "تفکیک سبک با تأخیر کم (Low-Latency Split)",
+            Description = "تفکیک دو‌تکه ساده و سریع برای شبکه‌های پایدارتر و گیمینگ",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -d 1+s -M h,d",
+            KernelProfile = new(KernelDesyncMode.SimpleSplit, "www.arvancloud.ir", 5, true)
+        },
+        new()
+        {
+            Name = "حالت سنگین هسته (Fake + WrongSeq + DisOOB)",
+            Description = "ترکیب کامل Fake BadSum + WrongSeq با DisOOB برای دور زدن بازرسی عمیق",
             EngineArguments = "-9 --fake-gen 10 --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -d 2+s -M h,d,r -A torst,ssl_err --fake -1+s --fake-sni speed.cloudflare.com --ttl 7 -A torst,ssl_err -o 1 -r 1+s"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -d 2+s -M h,d,r -A torst,redirect,ssl_err --fake -1+s --fake-sni speed.cloudflare.com --ttl 7 -A torst,redirect,ssl_err -q 1+s -r 1+s -o 1",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumWrongSeqSplit, "speed.cloudflare.com", 7, true)
         },
         new()
         {
-            Name = "پشتیبان DNS اپراتورها (Adaptive ISP DNS)",
-            Description = "هدایت هوشمند DNS روی پورت غیرمسدود به‌همراه فریب SNI و DisOOB",
+            Name = "فریب CDN جهانی (Global CDN Fake SNI + OOB)",
+            Description = "استفاده از SNIهای معتبر جهانی همراه با OOB و تفکیک رکورد TLS",
             EngineArguments = "-9 --fake-gen 10 -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --dns-addr 77.88.8.8 --dns-port 1253 --blacklist active-list.txt",
-            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -d 3+s -M h,d -A torst,redirect,ssl_err -f -1+s -t 4 -Q rand,orig -n www.cloudflare.com -r 1+s -s 1+s -M h,d -A torst,redirect,ssl_err -o 1 -r 1+s"
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -f -1+s -t 8 -Q rand -n www.google.com -A torst,redirect,ssl_err -r 1+s -s 1+s -f -1+s -t 10 -Q rand -n cdn.jsdelivr.net -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumDisorder, "cdn.jsdelivr.net", 8, true)
+        },
+        new()
+        {
+            Name = "پروکسی خالص (بدون درایور - Multi-Split)",
+            Description = "حالت پشتیبان صرفاً پروکسی برای مرورگر و اپ‌های سازگار در صورت مشغول بودن درایور",
+            EngineArguments = string.Empty,
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 1 -r 1+s -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1+s -d 3+s -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.Disabled, "www.arvancloud.ir", 5, false)
         }
     };
 
@@ -112,7 +138,7 @@ public static class BypassCatalog
             "valorant",
             new[] { "VALORANT.exe", "VALORANT-Win64-Shipping.exe", "RiotClientServices.exe" },
             new[] { "VALORANT", "Riot Games" },
-            new[] { "playvalorant.com", "valorant.com", "riotgames.com", "riotcdn.net", "auth.riotgames.com", "pvp.net", "clientconfig.rpg.riotgames.com" }
+            new[] { "playvalorant.com", "valorant.com", "riotgames.com", "riotcdn.net", "auth.riotgames.com", "pvp.net", "clientconfig.rpg.riotgames.com", "rgpub.io", "riotclient.riotgames.com", "valorant.secure.dyn.riotcdn.net" }
         ),
         new(
             "lol",
@@ -120,7 +146,7 @@ public static class BypassCatalog
             "lol",
             new[] { "LeagueClient.exe", "League of Legends.exe" },
             new[] { "League of Legends" },
-            new[] { "leagueoflegends.com", "riotgames.com", "riotcdn.net", "pvp.net", "auth.riotgames.com", "lolesports.com" }
+            new[] { "leagueoflegends.com", "riotgames.com", "riotcdn.net", "pvp.net", "auth.riotgames.com", "lolesports.com", "rgpub.io", "clientconfig.rpg.riotgames.com" }
         ),
         new(
             "epic",
@@ -128,7 +154,7 @@ public static class BypassCatalog
             "epic",
             new[] { "EpicGamesLauncher.exe", "EpicOnlineServicesHost.exe", "FortniteClient-Win64-Shipping.exe" },
             new[] { "Epic Games", "Fortnite" },
-            new[] { "store.epicgames.com", "epicgames.com", "unrealengine.com", "account-public-service-prod03.ol.epicgames.com", "account-public-service-prod.ol.epicgames.com", "launcher-website-prod07.ol.epicgames.com", "launcher-public-service-prod06.ol.epicgames.com", "catalog-public-service-prod06.ol.epicgames.com", "content-download-prod.ol.epicgames.com", "ol.epicgames.com", "api.epicgames.dev", "fortnite.com", "epicgames.dev", "on.epicgames.com", "easy.ac", "eac-cdn.com" }
+            new[] { "store.epicgames.com", "epicgames.com", "unrealengine.com", "account-public-service-prod03.ol.epicgames.com", "account-public-service-prod.ol.epicgames.com", "launcher-website-prod07.ol.epicgames.com", "launcher-public-service-prod06.ol.epicgames.com", "catalog-public-service-prod06.ol.epicgames.com", "content-download-prod.ol.epicgames.com", "epicgames-download1.akamaized.net", "fastly-download.epicgames.com", "egdownload.fastly-edge.com", "epicgamescdn.com", "ol.epicgames.com", "api.epicgames.dev", "fortnite.com", "epicgames.dev", "on.epicgames.com", "easy.ac", "eac-cdn.com" }
         ),
         new(
             "rocketleague",
@@ -154,7 +180,7 @@ public static class BypassCatalog
             "battlenet",
             new[] { "Battle.net.exe", "cod.exe", "ModernWarfare.exe" },
             new[] { "Battle.net", "Call of Duty" },
-            new[] { "battle.net", "blizzard.com", "activision.com", "callofduty.com" }
+            new[] { "battle.net", "blizzard.com", "activision.com", "callofduty.com", "demonware.net", "blzddist1-a.akamaihd.net", "us.actual.battle.net", "eu.actual.battle.net" }
         ),
         new(
             "overwatch2",
@@ -171,7 +197,7 @@ public static class BypassCatalog
             "ea",
             new[] { "EALauncher.exe", "EADesktop.exe", "Origin.exe", "r5apex.exe", "r5apex_dx12.exe" },
             new[] { "EA Desktop", "Electronic Arts", "Apex Legends", "Apex" },
-            new[] { "ea.com", "accounts.ea.com", "origin.com", "respawn.com", "x.ea.com", "electronicarts.com" },
+            new[] { "ea.com", "accounts.ea.com", "origin.com", "respawn.com", "x.ea.com", "electronicarts.com", "tnt-ea.com", "battlefield.com", "origin-a.akamaihd.net", "eaassets-a.akamaihd.net" },
             new[] { "1172470" }
         ),
         new(
@@ -365,7 +391,10 @@ public static class BypassCatalog
                 "w7.web.whatsapp.com", "w8.web.whatsapp.com", "dyn.web.whatsapp.com",
                 "mmg.whatsapp.net", "mmx-ds.cdn.whatsapp.net", "g.whatsapp.net",
                 "dit.whatsapp.net", "pps.whatsapp.net", "crashlogs.whatsapp.net",
-                "api.whatsapp.com", "chat.whatsapp.com", "call.whatsapp.com", "faq.whatsapp.com"
+                "c.whatsapp.net", "s.whatsapp.net", "f.whatsapp.net",
+                "e1.whatsapp.net", "e2.whatsapp.net", "e3.whatsapp.net", "e4.whatsapp.net",
+                "e5.whatsapp.net", "e6.whatsapp.net", "e7.whatsapp.net", "e8.whatsapp.net",
+                "static.xx.fbcdn.net", "api.whatsapp.com", "chat.whatsapp.com", "call.whatsapp.com", "faq.whatsapp.com"
             }
         ),
         new(
@@ -376,10 +405,14 @@ public static class BypassCatalog
             new[] { "Instagram" },
             new[]
             {
-                "www.instagram.com", "instagram.com", "i.instagram.com", "api.instagram.com",
-                "static.cdninstagram.com", "cdninstagram.com", "scontent.cdninstagram.com",
-                "graph.instagram.com", "edge-chat.instagram.com", "lookaside.instagram.com",
-                "z-p42-chat-e2ee-ig.facebook.com", "fbcdn.net", "connect.facebook.net", "www.threads.net"
+                "www.instagram.com", "instagram.com", "i.instagram.com", "b.i.instagram.com",
+                "api.instagram.com", "gateway.instagram.com", "static.cdninstagram.com",
+                "cdninstagram.com", "scontent.cdninstagram.com", "graph.instagram.com",
+                "edge-chat.instagram.com", "lookaside.instagram.com",
+                "instagram.c10r.facebook.com", "chat-e2ee.facebook.com", "mqtt-mini.facebook.com",
+                "rupload.facebook.com", "graph.facebook.com", "fbsbx.com",
+                "z-p42-chat-e2ee-ig.facebook.com", "fbcdn.net", "scontent.xx.fbcdn.net",
+                "connect.facebook.net", "www.threads.net", "threads.net", "threads.com"
             }
         ),
         new(
@@ -391,11 +424,13 @@ public static class BypassCatalog
             new[]
             {
                 "www.youtube.com", "youtube.com", "m.youtube.com", "music.youtube.com",
-                "studio.youtube.com", "youtu.be", "i.ytimg.com", "i9.ytimg.com",
+                "studio.youtube.com", "tv.youtube.com", "s.youtube.com", "accounts.youtube.com",
+                "consent.youtube.com", "youtu.be", "i.ytimg.com", "i9.ytimg.com",
                 "s.ytimg.com", "ytimg.com", "yt3.ggpht.com", "yt4.ggpht.com",
                 "ggpht.com", "googlevideo.com", "youtubei.googleapis.com",
+                "youtube.googleapis.com", "suggestqueries-clients6.youtube.com",
                 "youtube-nocookie.com", "www.youtube-nocookie.com",
-                "lh3.googleusercontent.com", "googleusercontent.com", "jnn-pa.googleapis.com"
+                "lh3.googleusercontent.com", "googleusercontent.com", "jnn-pa.googleapis.com", "gvt1.com"
             }
         ),
         new(
@@ -439,8 +474,10 @@ public static class BypassCatalog
                 "open.spotify.com", "spotify.com", "www.spotify.com", "api.spotify.com",
                 "api-partner.spotify.com", "accounts.spotify.com", "spclient.wg.spotify.com",
                 "gew1-spclient.spotify.com", "gae2-spclient.spotify.com", "guc3-spclient.spotify.com",
+                "gew4-spclient.spotify.com", "ap.spotify.com", "resolve.spotify.com",
                 "apresolve.spotify.com", "login5.spotify.com", "clienttoken.spotify.com",
-                "dealer.spotify.com", "gew1-dealer.spotify.com", "xpui.app.spotify.com",
+                "dealer.spotify.com", "gew1-dealer.spotify.com", "guc3-dealer.spotify.com",
+                "gae2-dealer.spotify.com", "gew4-dealer.spotify.com", "xpui.app.spotify.com",
                 "i.scdn.co", "image-cdn-ak.spotifycdn.com", "image-cdn-fa.spotifycdn.com",
                 "mosaic.scdn.co", "pickasso.spotifycdn.com", "seed-mix-image.spotifycdn.com",
                 "seeded-session-images.scdn.co", "thisis-images.scdn.co", "daily-mix.scdn.co",
@@ -449,7 +486,10 @@ public static class BypassCatalog
                 "canvaz.scdn.co", "encore.scdn.co", "open.spotifycdn.com",
                 "lexicon-assets.spotifycdn.com", "content-tooling.spotifycdn.com",
                 "t.scdn.co", "p.scdn.co", "pl.scdn.co", "heads-fa.scdn.co", "heads-ak.scdn.co",
+                "heads-ak-spotify-com.akamaized.net", "heads-fa-tls13.spotifycdn.com",
                 "audio-fa.scdn.co", "audio4-fa.scdn.co", "audio-ak.scdn.co",
+                "audio-gm-off.spotifycdn.com", "audio-fa-tls13.spotifycdn.com",
+                "audio-akp-bbr-spotify-com.akamaized.net",
                 "audio-ak-spotify-com.akamaized.net", "audio4-ak-spotify-com.akamaized.net",
                 "scdn.co", "spotifycdn.com", "spoti.fi"
             }
@@ -607,9 +647,9 @@ public static class BypassCatalog
                 "github.com", "api.github.com", "raw.githubusercontent.com", "objects.githubusercontent.com",
                 "githubassets.com", "copilot-proxy.githubusercontent.com", "api.githubcopilot.com",
                 "gitlab.com", "huggingface.co", "cdn-lfs.huggingface.co",
-                "registry-1.docker.io", "auth.docker.io", "docker.io", "ghcr.io",
+                "registry-1.docker.io", "auth.docker.io", "docker.io", "docker.com", "ghcr.io",
                 "registry.npmjs.org", "npmjs.org", "pypi.org", "files.pythonhosted.org",
-                "cursor.sh", "api2.cursor.sh"
+                "cursor.sh", "cursor.com", "api2.cursor.sh", "developers.google.com", "marketplace.visualstudio.com"
             }
         )
     };

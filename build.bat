@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableDelayedExpansion
 
-echo [1/2] Building Beshkan v0.1.1 (Release)...
+echo [1/2] Building Beshkan v0.2.0 (Release)...
 dotnet build src\Beshkan.csproj -c Release --no-incremental
 if errorlevel 1 (
     echo Build failed!

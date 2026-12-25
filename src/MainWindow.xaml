@@ -61,12 +61,13 @@
 
             <Grid x:Name="MainShellHost" Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition x:Name="SidebarColumn" Width="190"/>
+                    <ColumnDefinition x:Name="ShellCol0" Width="*"/>
+                    <ColumnDefinition x:Name="ShellCol1" Width="190"/>
                 </Grid.ColumnDefinitions>
 
                 <Border x:Name="DesktopSidebar"
                         Grid.Column="1"
+                        FlowDirection="RightToLeft"
                         Background="{DynamicResource SidebarBrush}"
                         BorderBrush="{DynamicResource ControlBorderBrush}"
                         BorderThickness="1,0,0,0">
@@ -79,43 +80,43 @@
 
                         <StackPanel Grid.Row="0" Margin="0,12,0,0">
                             <Button x:Name="TabConnectBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabConnect_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="NavConnectText" Text="اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Path Data="{x:Static controls:XpIcons.ConnectGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="NavConnectText" Text="اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="TabScanBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabScan_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="NavScanText" Text="اسکن گیم" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Path Data="{x:Static controls:XpIcons.ScanGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="NavScanText" Text="اسکن گیم" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="TabSocialBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabSocial_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="NavSocialText" Text="شبکه اجتماعی" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Path Data="{x:Static controls:XpIcons.SocialGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="NavSocialText" Text="شبکه اجتماعی" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                             <Button x:Name="TabSettingsBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabSettings_Click">
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                    <TextBlock x:Name="NavSettingsText" Text="تنظیمات" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                     <Path Data="{x:Static controls:XpIcons.SettingsGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="NavSettingsText" Text="تنظیمات" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
                         </StackPanel>
 
                         <StackPanel Grid.Row="2" Margin="12" HorizontalAlignment="Center">
                             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                <TextBlock x:Name="SidebarStatusLabel" Text="آماده اتصال" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <Ellipse x:Name="SidebarStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="SidebarStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="v0.1.1" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <TextBlock Text="v0.2.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <Grid Grid.Column="0">
+                <Grid x:Name="MainContentContainer" Grid.Column="0">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
@@ -220,28 +221,28 @@
                                     </StackPanel>
 
                                     <Button x:Name="GameSelectorBtn" Grid.Row="0" Grid.Column="1" Style="{DynamicResource XpSelectorButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="10,0,0,0" Click="GameSelectorBtn_Click">
-                                        <Grid>
+                                        <Grid x:Name="GameSelectorInnerGrid" FlowDirection="RightToLeft">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Path Grid.Column="0" Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Path Grid.Column="0" Data="{x:Static controls:XpIcons.GameGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <TextBlock x:Name="GameSelectorLabel" Grid.Column="1" Text="بازی‌ها: بدون انتخاب" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                                            <Path Grid.Column="2" Data="{x:Static controls:XpIcons.GameGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                            <Path Grid.Column="2" Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="SocialSelectorBtn" Grid.Row="1" Grid.Column="0" Grid.ColumnSpan="2" Style="{DynamicResource XpSelectorButtonStyle}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="0,8,0,0" Click="SocialSelectorBtn_Click">
-                                        <Grid>
+                                        <Grid x:Name="SocialSelectorInnerGrid" FlowDirection="RightToLeft">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto"/>
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <Path Grid.Column="0" Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                            <Path Grid.Column="0" Data="{x:Static controls:XpIcons.SocialGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,8,0"/>
                                             <TextBlock x:Name="SocialSelectorLabel" Grid.Column="1" Text="شبکه‌های اجتماعی و API: بدون انتخاب" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="14" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,8,0"/>
-                                            <Path Grid.Column="2" Data="{x:Static controls:XpIcons.SocialGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                            <Path Grid.Column="2" Data="M 0,0 L 4,4 L 8,0 Z" Fill="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center"/>
                                         </Grid>
                                     </Button>
                                 </Grid>
@@ -286,7 +287,7 @@
                                 <ItemsControl x:Name="GamesItemsList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{Binding CardBorderBrush}" BorderThickness="1" Margin="0,0,0,8" Padding="12,8" FlowDirection="RightToLeft">
+                                            <Border CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{Binding CardBorderBrush}" BorderThickness="1" Margin="0,0,0,8" Padding="12,8" FlowDirection="{Binding CardFlowDirection}">
                                                 <Grid>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
@@ -304,7 +305,7 @@
                                                                 <TextBlock Text="{Binding BadgeText}" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
                                                             </Border>
                                                             <Border CornerRadius="8" Background="{DynamicResource StatusOkBrush}" Padding="7,1" Margin="6,2,0,2" VerticalAlignment="Center" Visibility="{Binding ActiveBadgeVisibility}">
-                                                                <TextBlock Text="انتخاب‌شده" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
+                                                                <TextBlock Text="{Binding SelectedBadgeText}" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
                                                             </Border>
                                                         </WrapPanel>
                                                         <TextBlock Text="{Binding ExecutablePath}" Visibility="{Binding PathVisibility}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -313,8 +314,8 @@
 
                                                     <WrapPanel x:Name="GameActionsPanel" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                                                         <CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" IsEnabled="{Binding CanToggle}" Style="{DynamicResource XpToggleSwitchStyle}" VerticalAlignment="Center" Margin="0,2,8,2" Click="ToggleGameRow_Click"/>
-                                                        <Button Content="ویرایش" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,6,2" Click="EditGameRow_Click"/>
-                                                        <Button Content="حذف" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,0,2" Click="DeleteGameRow_Click" Visibility="{Binding DeleteVisibility}"/>
+                                                        <Button Content="{Binding EditButtonText}" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,6,2" Click="EditGameRow_Click"/>
+                                                        <Button Content="{Binding DeleteButtonText}" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,0,2" Click="DeleteGameRow_Click" Visibility="{Binding DeleteVisibility}"/>
                                                     </WrapPanel>
                                                 </Grid>
                                             </Border>
@@ -378,7 +379,7 @@
                                 <ItemsControl x:Name="SocialItemsList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{Binding CardBorderBrush}" BorderThickness="1" Margin="0,0,0,8" Padding="12,8" FlowDirection="RightToLeft">
+                                            <Border CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{Binding CardBorderBrush}" BorderThickness="1" Margin="0,0,0,8" Padding="12,8" FlowDirection="{Binding CardFlowDirection}">
                                                 <Grid>
                                                     <Grid.RowDefinitions>
                                                         <RowDefinition Height="Auto"/>
@@ -396,7 +397,7 @@
                                                                 <TextBlock Text="{Binding BadgeText}" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
                                                             </Border>
                                                             <Border CornerRadius="8" Background="{DynamicResource StatusOkBrush}" Padding="7,1" Margin="6,2,0,2" VerticalAlignment="Center" Visibility="{Binding ActiveBadgeVisibility}">
-                                                                <TextBlock Text="انتخاب‌شده" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
+                                                                <TextBlock Text="{Binding SelectedBadgeText}" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="White"/>
                                                             </Border>
                                                         </WrapPanel>
                                                         <TextBlock Text="{Binding ExecutablePath}" Visibility="{Binding PathVisibility}" FlowDirection="LeftToRight" HorizontalAlignment="Left" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
@@ -405,8 +406,8 @@
 
                                                     <WrapPanel x:Name="SocialActionsPanel" Grid.Row="0" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
                                                         <CheckBox IsChecked="{Binding IsSelected, Mode=OneWay}" IsEnabled="{Binding CanToggle}" Style="{DynamicResource XpToggleSwitchStyle}" VerticalAlignment="Center" Margin="0,2,8,2" Click="ToggleSocialRow_Click"/>
-                                                        <Button Content="ویرایش" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,6,2" Click="EditSocialRow_Click"/>
-                                                        <Button Content="حذف" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,0,2" Click="DeleteSocialRow_Click" Visibility="{Binding DeleteVisibility}"/>
+                                                        <Button Content="{Binding EditButtonText}" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,6,2" Click="EditSocialRow_Click"/>
+                                                        <Button Content="{Binding DeleteButtonText}" Style="{DynamicResource XpActionButtonStyle}" Padding="10,3" Margin="0,2,0,2" Click="DeleteSocialRow_Click" Visibility="{Binding DeleteVisibility}"/>
                                                     </WrapPanel>
                                                 </Grid>
                                             </Border>
@@ -452,22 +453,22 @@
 
                                             <WrapPanel Grid.Row="0" Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
                                                 <Border x:Name="ChipTitleBar" CornerRadius="12" BorderThickness="2" BorderBrush="{DynamicResource AccentBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="TitleBar">
-                                                    <TextBlock Text="نوار عنوان" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipTitleBarText" Text="نوار عنوان" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                                 <Border x:Name="ChipMainBg" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="MainBg">
-                                                    <TextBlock Text="پس‌زمینه اصلی" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipMainBgText" Text="پس‌زمینه اصلی" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                                 <Border x:Name="ChipSidebar" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="Sidebar">
-                                                    <TextBlock Text="منوی راست" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipSidebarText" Text="منوی راست" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                                 <Border x:Name="ChipControlSurface" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="ControlSurface">
-                                                    <TextBlock Text="کارت‌ها و دکمه‌ها" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipControlSurfaceText" Text="کارت‌ها و دکمه‌ها" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                                 <Border x:Name="ChipAccent" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="Accent">
-                                                    <TextBlock Text="رنگ تاکیدی / متن" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipAccentText" Text="رنگ تاکیدی / متن" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                                 <Border x:Name="ChipHandSkin" CornerRadius="12" BorderThickness="1" BorderBrush="{DynamicResource ControlBorderBrush}" Background="{DynamicResource ControlSurfaceBrush}" Padding="10,4" Margin="4" Cursor="Hand" MouseDown="Chip_MouseDown" Tag="HandSkin">
-                                                    <TextBlock Text="رنگ دلخواه دست" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                    <TextBlock x:Name="ChipHandSkinText" Text="رنگ دلخواه دست" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}"/>
                                                 </Border>
                                             </WrapPanel>
 
@@ -479,50 +480,50 @@
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#FFFFFF" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#FFFFFF" BorderBrush="#888888" BorderThickness="1" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="سفید" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinWhiteText" Text="سفید" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#FFCC4D" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#FFCC4D" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="زرد" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinYellowText" Text="زرد" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#FADCBF" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#FADCBF" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="روشن" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinLightText" Text="روشن" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#E6B88A" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#E6B88A" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="گندمی" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinWarmText" Text="گندمی" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#C68E5D" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#C68E5D" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="برنزه" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinTanText" Text="برنزه" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#8D5524" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#8D5524" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="سبزه" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinBrownText" Text="سبزه" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                                 <Button Style="{DynamicResource XpActionButtonStyle}" Padding="6,2" Margin="3" Tag="#5C381A" Click="EmojiSkin_Click">
                                                     <StackPanel Orientation="Horizontal">
                                                         <Border Width="12" Height="12" CornerRadius="6" Background="#5C381A" Margin="0,0,4,0"/>
-                                                        <TextBlock Text="تیره" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
+                                                        <TextBlock x:Name="SkinDarkText" Text="تیره" FontFamily="{DynamicResource LalezarFont}" FontSize="11"/>
                                                     </StackPanel>
                                                 </Button>
                                             </WrapPanel>
                                         </Grid>
                                     </GroupBox>
 
-                                    <GroupBox x:Name="LangFontGroupBox" Header="زبان و اندازه فونت" Style="{DynamicResource XpGroupBoxStyle}" Margin="0,0,0,12" Padding="10">
+                                    <GroupBox x:Name="LangFontGroupBox" Header="زبان و تنظیمات فونت" Style="{DynamicResource XpGroupBoxStyle}" Margin="0,0,0,12" Padding="10">
                                         <StackPanel Orientation="Vertical">
                                             <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
                                                 <TextBlock x:Name="LanguageLabelText" Text="زبان برنامه:" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
@@ -530,16 +531,35 @@
                                                 <RadioButton x:Name="LangEnRadio" GroupName="LanguageGroup" Style="{DynamicResource XpRadioButtonStyle}" Content="English (LTR)" Margin="0,2,0,2" VerticalAlignment="Center" Checked="LanguageRadio_Checked"/>
                                             </WrapPanel>
 
-                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                                <TextBlock x:Name="FontFamilyLabelText" Text="نوع فونت:" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <ComboBox x:Name="FontFamilyCombo" Style="{DynamicResource XpComboBoxStyle}" MinWidth="215" Margin="0,2,8,2" VerticalAlignment="Center" SelectionChanged="FontFamilyCombo_SelectionChanged"/>
+                                                <Button x:Name="ResetFontBtn" Style="{DynamicResource XpActionButtonStyle}" Content="پیش‌فرض فونت" Padding="9,3" FontSize="12" Margin="0,2,0,2" VerticalAlignment="Center" Click="ResetFontBtn_Click"/>
+                                            </WrapPanel>
+
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,6">
                                                 <TextBlock x:Name="FontSizeLabelText" Text="اندازه فونت:" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/>
                                                 <RadioButton x:Name="FontSmallRadio" GroupName="FontSizeGroup" Style="{DynamicResource XpRadioButtonStyle}" Content="کوچک" Margin="0,2,10,2" VerticalAlignment="Center" Checked="FontSizeRadio_Checked"/>
                                                 <RadioButton x:Name="FontNormalRadio" GroupName="FontSizeGroup" Style="{DynamicResource XpRadioButtonStyle}" Content="عادی" IsChecked="True" Margin="0,2,10,2" VerticalAlignment="Center" Checked="FontSizeRadio_Checked"/>
                                                 <RadioButton x:Name="FontLargeRadio" GroupName="FontSizeGroup" Style="{DynamicResource XpRadioButtonStyle}" Content="بزرگ" Margin="0,2,10,2" VerticalAlignment="Center" Checked="FontSizeRadio_Checked"/>
                                                 <RadioButton x:Name="FontXLargeRadio" GroupName="FontSizeGroup" Style="{DynamicResource XpRadioButtonStyle}" Content="خیلی بزرگ" Margin="0,2,10,2" VerticalAlignment="Center" Checked="FontSizeRadio_Checked"/>
+                                            </WrapPanel>
+
+                                            <WrapPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,0,0,8">
+                                                <TextBlock x:Name="FontCustomSizeLabelText" Text="مقیاس دلخواه:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                                <StackPanel Orientation="Horizontal" FlowDirection="LeftToRight" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <Button x:Name="FontSizeDownBtn" Style="{DynamicResource XpActionButtonStyle}" Content="−" FontFamily="{DynamicResource NumericFont}" FontSize="13" Width="26" Height="24" Padding="0" Margin="0,0,6,0" VerticalAlignment="Center" Click="FontSizeDownBtn_Click"/>
+                                                    <Slider x:Name="FontScaleSlider" Width="160" Minimum="0.80" Maximum="1.35" Value="1.0" TickFrequency="0.05" SmallChange="0.05" LargeChange="0.10" IsSnapToTickEnabled="True" VerticalAlignment="Center" Margin="0,0,6,0" ValueChanged="FontScaleSlider_ValueChanged"/>
+                                                    <Button x:Name="FontSizeUpBtn" Style="{DynamicResource XpActionButtonStyle}" Content="+" FontFamily="{DynamicResource NumericFont}" FontSize="13" Width="26" Height="24" Padding="0" VerticalAlignment="Center" Click="FontSizeUpBtn_Click"/>
+                                                </StackPanel>
                                                 <Border CornerRadius="8" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" Padding="7,1" VerticalAlignment="Center">
                                                     <TextBlock x:Name="FontScaleValueText" Text="100%" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
                                                 </Border>
                                             </WrapPanel>
+
+                                            <Border x:Name="FontPreviewBorder" CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" Padding="10,6">
+                                                <TextBlock x:Name="FontPreviewText" Text="پیش‌نمایش فونت: بشکن — اتصال سریع، سبک و بدون فیلترشکن (123)" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+                                            </Border>
                                         </StackPanel>
                                     </GroupBox>
 
@@ -559,7 +579,7 @@
                                             <Button x:Name="PrivacyBtn" Style="{DynamicResource XpActionButtonStyle}" Content="امنیت و حریم خصوصی" Padding="14,6" Margin="0,0,8,0" Click="PrivacyBtn_Click"/>
                                             <Button x:Name="CheckUpdateBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بررسی آپدیت" Padding="14,6" Click="CheckUpdateBtn_Click"/>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Column="1" Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
                                     </Grid>
                                 </StackPanel>
                             </ScrollViewer>
@@ -576,6 +596,7 @@
                       MouseDown="MobileDrawerOverlay_MouseDown">
                     <Border x:Name="MobileDrawerPanel"
                             Width="220"
+                            FlowDirection="RightToLeft"
                             HorizontalAlignment="Right"
                             Background="{DynamicResource SidebarBrush}"
                             BorderBrush="{DynamicResource ControlBorderBrush}"
@@ -592,7 +613,7 @@
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
 
-                            <Grid Grid.Row="0" FlowDirection="RightToLeft" Margin="12,10,12,6">
+                            <Grid x:Name="DrawerHeaderGrid" Grid.Row="0" FlowDirection="RightToLeft" Margin="12,10,12,6">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
@@ -605,37 +626,37 @@
 
                             <StackPanel Grid.Row="1" Margin="0,8,0,0">
                                 <Button x:Name="DrawerConnectBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabConnect_Click">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="DrawerConnectText" Text="اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                         <Path Data="{x:Static controls:XpIcons.ConnectGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="DrawerConnectText" Text="اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="DrawerScanBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabScan_Click">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="DrawerScanText" Text="اسکن گیم" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                         <Path Data="{x:Static controls:XpIcons.ScanGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="DrawerScanText" Text="اسکن گیم" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="DrawerSocialBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabSocial_Click">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="DrawerSocialText" Text="شبکه اجتماعی" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                         <Path Data="{x:Static controls:XpIcons.SocialGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="DrawerSocialText" Text="شبکه اجتماعی" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                                 <Button x:Name="DrawerSettingsBtn" Style="{DynamicResource XpSidebarTabStyle}" Click="TabSettings_Click">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                                        <TextBlock x:Name="DrawerSettingsText" Text="تنظیمات" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                                         <Path Data="{x:Static controls:XpIcons.SettingsGeometry}" Fill="{DynamicResource AccentBrush}" Width="16" Height="16" Stretch="Uniform" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="DrawerSettingsText" Text="تنظیمات" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="10,0,0,0" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </StackPanel>
 
                             <StackPanel Grid.Row="3" Margin="12" HorizontalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                    <TextBlock x:Name="DrawerStatusLabel" Text="آماده اتصال" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                     <Ellipse x:Name="DrawerStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="DrawerStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock Text="v0.1.1" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock Text="v0.2.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Grid>
@@ -698,7 +719,7 @@
                                             <Button x:Name="ModalBrowseExeBtn" Style="{DynamicResource XpActionButtonStyle}" Content="انتخاب فایل / میانبر بازی..." Padding="10,4" Margin="0,2,6,2" Click="ModalBrowseExeBtn_Click"/>
                                             <Button x:Name="ModalPickRunningBtn" Style="{DynamicResource XpActionButtonStyle}" Content="انتخاب از برنامه‌های در حال اجرا" Padding="10,4" Margin="0,2,0,2" Click="ModalPickRunningBtn_Click"/>
                                         </WrapPanel>
-                                        <TextBlock Text="یا نام برنامه / لینک سایت را بنویسید (مثال: chatgpt یا https://example.com):" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,8,0,4"/>
+                                        <TextBlock x:Name="ModalQuickLinkPromptText" Text="یا نام برنامه / لینک سایت را بنویسید (مثال: chatgpt یا https://example.com):" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,8,0,4"/>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="*"/>
@@ -717,8 +738,8 @@
                                                 <ColumnDefinition Width="*"/>
                                                 <ColumnDefinition Width="Auto"/>
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Grid.Column="0" Text="برنامه‌ها و بازی‌های باز روی سیستم:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                                            <Button Grid.Column="1" Style="{DynamicResource XpActionButtonStyle}" Content="بستن" Padding="8,2" Click="ModalCloseRunningBtn_Click"/>
+                                            <TextBlock x:Name="ModalRunningHeaderText" Grid.Column="0" Text="برنامه‌ها و بازی‌های باز روی سیستم:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                                            <Button x:Name="ModalRunningCloseBtn" Grid.Column="1" Style="{DynamicResource XpActionButtonStyle}" Content="بستن" Padding="8,2" Click="ModalCloseRunningBtn_Click"/>
                                         </Grid>
                                         <TextBlock x:Name="ModalRunningEmptyText" Text="در حال جستجو..." FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Visibility="Collapsed" TextWrapping="Wrap"/>
                                         <ScrollViewer MaxHeight="120" Style="{DynamicResource XpScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
@@ -743,10 +764,10 @@
                                 <Button x:Name="ModalAdvancedToggleBtn" Style="{DynamicResource XpActionButtonStyle}" Content="▸ تنظیمات پیشرفته (مسیر فایل و دامنه‌ها)" HorizontalAlignment="Left" FontSize="12" Padding="9,3" Margin="0,2,0,6" Click="ModalAdvancedToggleBtn_Click"/>
 
                                 <StackPanel x:Name="ModalAdvancedPanel" Orientation="Vertical" Visibility="Collapsed" Margin="0,0,0,6">
-                                    <TextBlock Text="مسیر فایل اجرایی (.exe) یا میانبر (اختیاری):" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ModalExePathPromptText" Text="مسیر فایل اجرایی (.exe) یا میانبر (اختیاری):" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" Margin="0,0,0,4"/>
                                     <TextBox x:Name="ModalGameExeBox" FlowDirection="LeftToRight" Style="{DynamicResource XpTextBoxStyle}" Margin="0,0,0,8"/>
 
-                                    <TextBlock Text="دامنه‌ها (اختیاری — برای کاربران حرفه‌ای، با خط جدید یا کاما جدا کنید):" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                    <TextBlock x:Name="ModalDomainsPromptText" Text="دامنه‌ها (اختیاری — برای کاربران حرفه‌ای، با خط جدید یا کاما جدا کنید):" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
                                     <TextBox x:Name="ModalDomainsBox" FlowDirection="LeftToRight" Style="{DynamicResource XpTextBoxStyle}" Height="72" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" TextChanged="ModalDomainsBox_TextChanged"/>
                                 </StackPanel>
 
@@ -776,10 +797,10 @@
                         <ScrollViewer Grid.Row="1" Style="{DynamicResource XpScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
                             <Border Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10">
                                 <StackPanel Orientation="Vertical">
-                                    <TextBlock Text="• عدم ثبت گزارش (Zero Telemetry): هیچ آماری از فعالیت‌های شما جمع‌آوری نمی‌شود." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                                    <TextBlock Text="• درایور WinDivert: فیلتر بسته فقط در زمان فعال‌بودن تونل روشن است و با قطع اتصال یا بستن برنامه متوقف و حذف می‌شود." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                                    <TextBlock Text="• پروکسی PAC محلی: روی درگاه 127.0.0.1:1085 فعال شده و فقط ترافیک دیسکورد و بازی انتخابی را هدایت می‌کند؛ وب‌گردی و سایر نرم‌افزارها مستقیماً و بدون تغییر عبور می‌کنند." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
-                                    <TextBlock Text="• معماری خالص: ساخته‌شده بر بستر رسمی .NET 10 مایکروسافت بدون ابزارهای خارجی ناشناس." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PrivacyBullet1Text" Text="• عدم ثبت گزارش (Zero Telemetry): هیچ آماری از فعالیت‌های شما جمع‌آوری نمی‌شود." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PrivacyBullet2Text" Text="• درایور WinDivert: فیلتر بسته فقط در زمان فعال‌بودن تونل روشن است و با قطع اتصال یا بستن برنامه متوقف و حذف می‌شود." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PrivacyBullet3Text" Text="• پروکسی PAC محلی: روی درگاه 127.0.0.1:1085 فعال شده و فقط ترافیک دیسکورد و بازی انتخابی را هدایت می‌کند؛ وب‌گردی و سایر نرم‌افزارها مستقیماً و بدون تغییر عبور می‌کنند." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,6" TextWrapping="Wrap"/>
+                                    <TextBlock x:Name="PrivacyBullet4Text" Text="• معماری خالص: ساخته‌شده بر بستر رسمی .NET 10 مایکروسافت بدون ابزارهای خارجی ناشناس." FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap"/>
                                 </StackPanel>
                             </Border>
                         </ScrollViewer>

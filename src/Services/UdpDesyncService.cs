@@ -211,7 +211,7 @@ public sealed class UdpDesyncService : IDisposable
         string filter =
             $"!impostor and !loopback and ip and udp and ((outbound and udp.DstPort == 53) or (inbound and ip.SrcAddr == {redirectEndpoint.Address} and udp.SrcPort == {redirectEndpoint.Port}))";
 
-        IntPtr opened = OpenHandle(filter, 530, 545, out _);
+        IntPtr opened = OpenHandle(filter, 556, 570, out _);
         if (!IsValidHandle(opened))
         {
             Volatile.Write(ref _dnsRedirectActive, false);
