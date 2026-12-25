@@ -974,6 +974,42 @@ public partial class MainWindow : Window
         SettingsStore.SaveSettings(_settings);
     }
 
+    private void ViewLogBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (LogModal == null || LogViewerBox == null) return;
+        LogViewerBox.Text = BuildDiagnosticLogText();
+        LogViewerBox.ScrollToEnd();
+        LogModal.Visibility = Visibility.Visible;
+    }
+
+    private void CopyLogBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            string log = BuildDiagnosticLogText();
+            Clipboard.SetText(log);
+            if (CopyLogBtn != null)
+            {
+                CopyLogBtn.Content = T("کپی شد ✓", "Copied ✓");
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void CloseLogBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (LogModal != null)
+        {
+            LogModal.Visibility = Visibility.Collapsed;
+        }
+        if (CopyLogBtn != null)
+        {
+            CopyLogBtn.Content = T("کپی لاگ", "Copy Log");
+        }
+    }
+
     private void PrivacyBtn_Click(object sender, RoutedEventArgs e)
     {
         PrivacyModal.Visibility = Visibility.Visible;
@@ -997,6 +1033,10 @@ public partial class MainWindow : Window
         else if (e.OriginalSource == PrivacyModal)
         {
             PrivacyModal.Visibility = Visibility.Collapsed;
+        }
+        else if (e.OriginalSource == LogModal)
+        {
+            CloseLogBtn_Click(sender, e);
         }
         else if (e.OriginalSource == IspSelectModal)
         {

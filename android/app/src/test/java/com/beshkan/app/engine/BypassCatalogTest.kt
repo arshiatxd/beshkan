@@ -8,7 +8,9 @@ import org.junit.Test
 class BypassCatalogTest {
     @Test
     fun strategiesAndSocialParity() {
-        assertEquals(12, BypassCatalog.iranStrategies.size)
+        assertEquals(19, BypassCatalog.iranStrategies.size)
+        assertEquals(3, BypassCatalog.iranStrategies.count { it.xrayFragment != null })
+        assertTrue(BypassCatalog.iranStrategies.any { it.id == "ir-sabanet-tlsminor" })
         assertEquals(19, BypassCatalog.socialPresets.size)
         val cellQueue = BypassCatalog.orderedStrategies(isCellular = true, lastWorkingId = "")
         assertTrue(cellQueue.first().cellularFriendly)

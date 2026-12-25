@@ -239,6 +239,12 @@ class CleanDnsService(
         val first = raceResolversWithCloseables(2000L, wave1)
         if (first.isNotEmpty()) return first
 
+        val splitWave = splitHelloDohEndpoints.map<String, suspend ((Closeable) -> Unit) -> List<Inet4Address>> { ep ->
+            { reg -> querySingleDoh(ep, query, Proxy.NO_PROXY, reg, antiSanction = false, useSplitHello = true) }
+        }
+        val splitRes = raceResolversWithCloseables(2200L, splitWave)
+        if (splitRes.isNotEmpty()) return splitRes
+
         if (backendSocksPort > 0) {
             val proxy = Proxy(Proxy.Type.SOCKS, InetSocketAddress("127.0.0.1", backendSocksPort))
             val wave2 = mutableListOf<suspend ((Closeable) -> Unit) -> List<Inet4Address>>()
@@ -340,7 +346,8 @@ class CleanDnsService(
         query: ByteArray,
         proxy: Proxy,
         registerCloseable: ((Closeable) -> Unit)?,
-        antiSanction: Boolean
+        antiSanction: Boolean,
+        useSplitHello: Boolean = false
     ): List<Inet4Address> {
         var conn: HttpURLConnection? = null
         return try {
@@ -352,7 +359,10 @@ class CleanDnsService(
                 useCaches = false
                 setRequestProperty("Content-Type", "application/dns-message")
                 setRequestProperty("Accept", "application/dns-message")
-                setRequestProperty("User-Agent", "Beshkan-Android/0.2.1")
+                setRequestProperty("User-Agent", "Beshkan-Android/0.4.0")
+                if (useSplitHello && this is javax.net.ssl.HttpsURLConnection) {
+                    sslSocketFactory = SplitHelloSslSocketFactory(socketProtector)
+                }
             }
             val activeConn = conn
             registerCloseable?.invoke(Closeable { activeConn.disconnect() })
@@ -362,7 +372,11 @@ class CleanDnsService(
             val expectedId = ((query[0].toInt() and 0xFF) shl 8) or (query[1].toInt() and 0xFF)
             val parsed = parseCleanIPv4List(body, expectedId, antiSanction)
             if (parsed.isNotEmpty()) {
-                lastDohSummary = if (antiSanction) "anti-sanction-doh" else "doh"
+                lastDohSummary = when {
+                    antiSanction -> "anti-sanction-doh"
+                    useSplitHello -> "split-doh"
+                    else -> "doh"
+                }
             }
             parsed
         } catch (_: Exception) {
@@ -471,6 +485,13 @@ class CleanDnsService(
             "https://freedns.controld.com/p0"
         )
 
+        private val splitHelloDohEndpoints = listOf(
+            "https://1.1.1.1/dns-query",
+            "https://8.8.8.8/dns-query",
+            "https://94.140.14.14/dns-query",
+            "https://dns.google/dns-query"
+        )
+
         private val gamingAntiSanctionEndpoints = listOf(
             "78.157.42.100" to 53,
             "78.157.42.101" to 53,
@@ -478,6 +499,7 @@ class CleanDnsService(
             "10.202.10.11" to 53,
             "94.103.125.157" to 53,
             "94.103.125.158" to 53,
+            "91.92.255.160" to 53,
             "10.202.10.202" to 53,
             "10.202.10.102" to 53,
             "178.22.122.100" to 53,
@@ -495,6 +517,7 @@ class CleanDnsService(
             "185.51.200.2" to 53,
             "185.55.226.26" to 53,
             "185.55.225.25" to 53,
+            "91.92.255.160" to 53,
             "78.157.42.100" to 53,
             "78.157.42.101" to 53,
             "10.202.10.10" to 53,

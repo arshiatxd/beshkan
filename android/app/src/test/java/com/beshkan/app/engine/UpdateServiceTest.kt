@@ -9,29 +9,29 @@ import org.junit.Test
 class UpdateServiceTest {
     @Test
     fun compareVersionsWorks() {
-        assertTrue(UpdateService.compareVersions("0.3.1", "0.3.0") > 0)
-        assertEquals(0, UpdateService.compareVersions("0.3.1", "0.3.1"))
-        assertTrue(UpdateService.compareVersions("0.3.0", "0.3.1") < 0)
+        assertTrue(UpdateService.compareVersions("0.4.0", "0.3.1") > 0)
+        assertEquals(0, UpdateService.compareVersions("0.4.0", "0.4.0"))
+        assertTrue(UpdateService.compareVersions("0.3.1", "0.4.0") < 0)
     }
 
     @Test
     fun parseReleaseSelectsBeshkanApk() {
         val sample = """
             {
-              "tag_name": "v0.3.1",
+              "tag_name": "v0.4.0",
               "draft": false,
               "prerelease": false,
               "body": "# Beshkan\n- Stability improvements",
               "assets": [
-                {"name": "BeshkanSetup.exe", "size": 1000, "browser_download_url": "https://github.com/arshiatxd/beshkan/releases/download/v0.3.1/BeshkanSetup.exe"},
-                {"name": "Beshkan-v0.3.1-android.apk", "size": 5000, "browser_download_url": "https://github.com/arshiatxd/beshkan/releases/download/v0.3.1/Beshkan-v0.3.1-android.apk"}
+                {"name": "BeshkanSetup.exe", "size": 1000, "browser_download_url": "https://github.com/arshiatxd/beshkan/releases/download/v0.4.0/BeshkanSetup.exe"},
+                {"name": "Beshkan-v0.4.0-android.apk", "size": 5000, "browser_download_url": "https://github.com/arshiatxd/beshkan/releases/download/v0.4.0/Beshkan-v0.4.0-android.apk"}
               ]
             }
         """.trimIndent()
-        val info = UpdateService.parseRelease(sample, "0.3.0")
+        val info = UpdateService.parseRelease(sample, "0.3.1")
         assertNotNull(info)
-        assertEquals("0.3.1", info!!.version)
+        assertEquals("0.4.0", info!!.version)
         assertTrue(info.downloadUrl.endsWith(".apk"))
-        assertNull(UpdateService.parseRelease(sample, "0.3.1"))
+        assertNull(UpdateService.parseRelease(sample, "0.4.0"))
     }
 }

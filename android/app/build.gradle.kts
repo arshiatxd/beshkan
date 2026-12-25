@@ -6,8 +6,8 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val beshkanVersion = "0.3.1"
-val beshkanVersionCode = 301
+val beshkanVersion = "0.4.0"
+val beshkanVersionCode = 400
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("keystore.properties")

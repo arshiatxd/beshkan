@@ -224,6 +224,41 @@ object SmartTunnelManager {
         book.attemptOrder(results, System.currentTimeMillis()).take(maxResults.coerceAtLeast(1))
     }
 
+    fun buildFreedomFragmentXrayConfigJson(
+        spec: com.beshkan.app.model.XrayFragmentSpec,
+        localSocksPort: Int
+    ): String {
+        val inbound = JSONObject()
+            .put("tag", "socks-in")
+            .put("listen", "127.0.0.1")
+            .put("port", localSocksPort)
+            .put("protocol", "socks")
+            .put("settings", JSONObject().put("auth", "noauth").put("udp", true))
+
+        val fragmentObj = JSONObject()
+            .put("packets", spec.packets.ifBlank { "tlshello" })
+            .put("length", spec.length.ifBlank { "10-20" })
+            .put("interval", spec.interval.ifBlank { "10-20" })
+
+        val fragmentOut = JSONObject()
+            .put("tag", "fragment-out")
+            .put("protocol", "freedom")
+            .put("settings", JSONObject().put("domainStrategy", "AsIs").put("fragment", fragmentObj))
+            .put("streamSettings", JSONObject().put("sockopt", JSONObject().put("tcpNoDelay", true)))
+
+        val rule = JSONObject()
+            .put("type", "field")
+            .put("inboundTag", JSONArray().put("socks-in"))
+            .put("outboundTag", "fragment-out")
+
+        return JSONObject()
+            .put("log", JSONObject().put("loglevel", "warning"))
+            .put("inbounds", JSONArray().put(inbound))
+            .put("outbounds", JSONArray().put(fragmentOut))
+            .put("routing", JSONObject().put("rules", JSONArray().put(rule)))
+            .toString()
+    }
+
     fun buildWarpXrayConfigJson(
         outer: WarpCredentials,
         outerEndpoint: String,
@@ -679,7 +714,7 @@ object SmartTunnelManager {
                 val conn = (URL(url).openConnection(proxy) as HttpURLConnection).apply {
                     connectTimeout = 4500
                     readTimeout = 5000
-                    setRequestProperty("User-Agent", "Mozilla/5.0 Beshkan/0.3.1")
+                    setRequestProperty("User-Agent", "Mozilla/5.0 Beshkan/0.4.0")
                 }
                 val code = conn.responseCode
                 conn.disconnect()
@@ -713,7 +748,7 @@ object SmartTunnelManager {
         } as HttpURLConnection).apply {
             connectTimeout = 4500
             readTimeout = 5000
-            setRequestProperty("User-Agent", "Beshkan/0.3.1")
+            setRequestProperty("User-Agent", "Beshkan/0.4.0")
             if (useSplit && this is HttpsURLConnection) {
                 sslSocketFactory = SplitHelloSslSocketFactory(socketProtector)
             }

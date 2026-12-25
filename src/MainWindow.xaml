@@ -116,7 +116,7 @@
                                 <Ellipse x:Name="SidebarStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="SidebarStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="v0.3.1" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <TextBlock Text="v0.4.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
@@ -438,8 +438,13 @@
                             </ScrollViewer>
                         </Grid>
 
-                        <Grid x:Name="ConfigsView" Visibility="Collapsed" AllowDrop="True" DragOver="ConfigsDropZone_DragOver" Drop="ConfigsDropZone_Drop">
-                            <ScrollViewer x:Name="ConfigsScrollViewer" Style="{DynamicResource XpScrollViewerStyle}" Margin="14,10,14,12">
+                        <Grid x:Name="ConfigsView" Visibility="Collapsed" AllowDrop="True" DragOver="ConfigsDropZone_DragOver" Drop="ConfigsDropZone_Drop" Margin="14,10,14,12">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <ScrollViewer Grid.Row="0" MaxHeight="290" Style="{DynamicResource XpScrollViewerStyle}" VerticalScrollBarVisibility="Auto" Margin="0,0,0,6">
                                 <StackPanel Orientation="Vertical">
                                     <Border x:Name="SmartTunnelBorder" Margin="0,0,0,8" Padding="12,10" CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1" FlowDirection="RightToLeft">
                                         <StackPanel Orientation="Vertical">
@@ -466,23 +471,112 @@
 
                                     <Border x:Name="ConfigsInputBorder" Margin="0,0,0,8" Padding="12,10" CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" FlowDirection="RightToLeft">
                                         <StackPanel Orientation="Vertical">
-                                            <TextBlock x:Name="ConfigsPasteLabelText" Text="لینک کانفیگ (vless://, vmess://, trojan://, ss://, socks5://, http://) یا JSON / YAML / Base64:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                                            <TextBox x:Name="ConfigPasteBox" Style="{DynamicResource XpTextBoxStyle}" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="12" Height="64" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock x:Name="ConfigsPasteLabelText" Grid.Column="0" Text="لینک کانفیگ، متن کپی‌شده از تلگرام، JSON / YAML یا Base64:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                                <Border Grid.Column="1" CornerRadius="8" Background="{DynamicResource MainBackgroundBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" Padding="8,2" Margin="6,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock x:Name="ConfigsCountBadgeText" Text="0 / 5000" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource AccentBrush}"/>
+                                                </Border>
+                                            </Grid>
+                                            <TextBox x:Name="ConfigPasteBox" Style="{DynamicResource XpTextBoxStyle}" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="12" Height="56" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Margin="0,0,0,8"/>
                                             <WrapPanel x:Name="ConfigsActionsPanel" Orientation="Horizontal" HorizontalAlignment="Left">
-                                                <Button x:Name="AddConfigBtn" Style="{DynamicResource XpActionButtonStyle}" Content="+ افزودن کانفیگ" Padding="11,5" Margin="0,2,6,2" Click="AddConfigBtn_Click"/>
-                                                <Button x:Name="ImportConfigFileBtn" Style="{DynamicResource XpActionButtonStyle}" Content="ورود از فایل..." Padding="11,5" Margin="0,2,6,2" Click="ImportConfigFileBtn_Click"/>
-                                                <Button x:Name="ClearConfigsBtn" Style="{DynamicResource XpActionButtonStyle}" Content="پاک کردن همه" Padding="11,5" Margin="0,2,0,2" Click="ClearConfigsBtn_Click"/>
+                                                <Button x:Name="AddConfigBtn" Style="{DynamicResource XpActionButtonStyle}" Content="+ افزودن کانفیگ" Padding="10,4" Margin="0,2,6,2" Click="AddConfigBtn_Click"/>
+                                                <Button x:Name="ImportConfigFileBtn" Style="{DynamicResource XpActionButtonStyle}" Content="ایمپورت فایل..." Padding="10,4" Margin="0,2,6,2" Click="ImportConfigFileBtn_Click"/>
+                                                <Button x:Name="PingAllConfigsBtn" Style="{DynamicResource XpActionButtonStyle}" Content="پینگ و سورت" Padding="10,4" Margin="0,2,6,2" Click="PingAllConfigsBtn_Click"/>
+                                                <Button x:Name="RemoveFailedConfigsBtn" Style="{DynamicResource XpActionButtonStyle}" Content="حذف ناموفق‌ها" Padding="10,4" Margin="0,2,6,2" Visibility="Collapsed" Click="RemoveFailedConfigsBtn_Click"/>
+                                                <Button x:Name="ClearConfigsBtn" Style="{DynamicResource XpActionButtonStyle}" Content="پاک کردن همه" Padding="10,4" Margin="0,2,0,2" Click="ClearConfigsBtn_Click"/>
                                             </WrapPanel>
+                                            <StackPanel x:Name="ConfigPingProgressPanel" Orientation="Vertical" Visibility="Collapsed" Margin="0,6,0,0">
+                                                <ProgressBar x:Name="ConfigPingProgressBar" Height="8" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource AccentBrush}"/>
+                                                <TextBlock x:Name="ConfigPingProgressText" Text="" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,0"/>
+                                            </StackPanel>
                                         </StackPanel>
                                     </Border>
 
-                                    <Border x:Name="ConfigsStatusBorder" Margin="0,0,0,8" Padding="10,6" CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" FlowDirection="RightToLeft">
-                                        <TextBlock x:Name="ConfigsStatusText" Text="می‌توانید چند کانفیگ همزمان اضافه کنید، تست بگیرید و بین آن‌ها سوییچ کنید." FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
-                                    </Border>
+                                    <Grid x:Name="ConfigSearchContainer" Margin="0,0,0,6">
+                                        <TextBox x:Name="ConfigSearchBox" Style="{DynamicResource XpTextBoxStyle}" FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="12.5" TextChanged="ConfigSearchBox_TextChanged"/>
+                                        <TextBlock x:Name="ConfigSearchWatermark" Text="جستجوی کانفیگ..." FlowDirection="RightToLeft" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,10,0"/>
+                                    </Grid>
 
-                                    <StackPanel x:Name="ConfigsListPanel" Orientation="Vertical"/>
+                                    <Border x:Name="ConfigsStatusBorder" Margin="0,0,0,2" Padding="10,5" CornerRadius="4" Background="{DynamicResource ControlSurfaceBrush}" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" FlowDirection="RightToLeft">
+                                        <TextBlock x:Name="ConfigsStatusText" Text="تا ۵۰۰۰ کانفیگ اضافه کنید، پینگ بگیرید و بر اساس کمترین پینگ سورت کنید." FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap"/>
+                                    </Border>
                                 </StackPanel>
                             </ScrollViewer>
+
+                            <Grid Grid.Row="1">
+                                <TextBlock x:Name="ConfigsEmptyText" Text="هنوز کانفیگی اضافه نشده. لینک، متن تلگرام، JSON / Clash / Base64 را اینجا پیست یا رها کنید." TextWrapping="Wrap" Margin="4,10,4,4" FontSize="13" FontFamily="{DynamicResource LalezarFont}" Foreground="{DynamicResource SecondaryTextBrush}" FlowDirection="RightToLeft"/>
+                                <ListBox x:Name="ConfigsListBox"
+                                         Background="Transparent"
+                                         BorderThickness="0"
+                                         HorizontalContentAlignment="Stretch"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling"
+                                         Visibility="Collapsed">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem">
+                                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                                            <Setter Property="Padding" Value="0"/>
+                                            <Setter Property="Margin" Value="0"/>
+                                            <Setter Property="Background" Value="Transparent"/>
+                                            <Setter Property="BorderThickness" Value="0"/>
+                                            <Setter Property="Focusable" Value="False"/>
+                                            <Setter Property="Template">
+                                                <Setter.Value>
+                                                    <ControlTemplate TargetType="ListBoxItem">
+                                                        <ContentPresenter/>
+                                                    </ControlTemplate>
+                                                </Setter.Value>
+                                            </Setter>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border CornerRadius="4"
+                                                    Background="{DynamicResource ControlSurfaceBrush}"
+                                                    BorderBrush="{Binding CardBorderBrush}"
+                                                    BorderThickness="{Binding CardBorderThickness}"
+                                                    Margin="0,0,0,7"
+                                                    Padding="12,8"
+                                                    FlowDirection="{Binding CardFlowDirection}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                        <WrapPanel Orientation="Horizontal">
+                                                            <TextBlock Text="{Binding Name}" FontFamily="{DynamicResource LalezarFont}" FontSize="14" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,6,0" Foreground="{DynamicResource PrimaryTextBrush}"/>
+                                                            <Border CornerRadius="8" Background="{DynamicResource AccentBrush}" Padding="7,1" Margin="2,2,4,2" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding ProtocolLabel}" FontSize="10" Foreground="White" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}"/>
+                                                            </Border>
+                                                            <Border CornerRadius="8" Background="{Binding PingBadgeBrush}" Padding="7,1" Margin="2,2,4,2" VerticalAlignment="Center" Visibility="{Binding PingBadgeVisibility}">
+                                                                <TextBlock Text="{Binding PingText}" FontSize="10" Foreground="White" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}"/>
+                                                            </Border>
+                                                            <Border CornerRadius="8" Background="{DynamicResource StatusOkBrush}" Padding="7,1" Margin="2,2,0,2" VerticalAlignment="Center" Visibility="{Binding ActiveBadgeVisibility}">
+                                                                <TextBlock Text="{Binding ActiveBadgeText}" FontSize="10" Foreground="White" FontFamily="{DynamicResource LalezarFont}"/>
+                                                            </Border>
+                                                        </WrapPanel>
+                                                        <TextBlock Text="{Binding TestResultText}" Visibility="{Binding TestResultVisibility}" FontFamily="{DynamicResource LalezarFont}" FontSize="11" Foreground="{Binding TestResultBrush}" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                    </StackPanel>
+
+                                                    <WrapPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                                        <Button Content="{Binding SelectBtnText}" Style="{DynamicResource XpActionButtonStyle}" Padding="9,3" Margin="0,2,5,2" Visibility="{Binding SelectBtnVisibility}" IsEnabled="{Binding CanEdit}" Click="SelectConfigRow_Click"/>
+                                                        <Button Content="{Binding TestBtnText}" Style="{DynamicResource XpActionButtonStyle}" Padding="9,3" Margin="0,2,5,2" IsEnabled="{Binding CanTest}" Click="TestConfigRow_Click"/>
+                                                        <Button Content="{Binding DeleteBtnText}" Style="{DynamicResource XpActionButtonStyle}" Padding="9,3" Margin="0,2,0,2" IsEnabled="{Binding CanEdit}" Click="DeleteConfigRow_Click"/>
+                                                    </WrapPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </Grid>
                         </Grid>
 
                         <Grid x:Name="SettingsView" Visibility="Collapsed">
@@ -635,8 +729,9 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <WrapPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left">
-                                            <Button x:Name="SyncMobileBtn" Style="{DynamicResource XpActionButtonStyle}" Content="همگام‌سازی موبایل" Padding="12,6" Margin="0,2,8,2" Click="SyncMobileBtn_Click"/>
-                                            <Button x:Name="PrivacyBtn" Style="{DynamicResource XpActionButtonStyle}" Content="امنیت و حریم خصوصی" Padding="12,6" Margin="0,2,8,2" Click="PrivacyBtn_Click"/>
+                                            <Button x:Name="SyncMobileBtn" Style="{DynamicResource XpActionButtonStyle}" Content="سینک موبایل" Padding="12,6" Margin="0,2,8,2" Click="SyncMobileBtn_Click"/>
+                                            <Button x:Name="ViewLogBtn" Style="{DynamicResource XpActionButtonStyle}" Content="مشاهده لاگ" Padding="12,6" Margin="0,2,8,2" Click="ViewLogBtn_Click"/>
+                                            <Button x:Name="PrivacyBtn" Style="{DynamicResource XpActionButtonStyle}" Content="حریم خصوصی" Padding="12,6" Margin="0,2,8,2" Click="PrivacyBtn_Click"/>
                                             <Button x:Name="CheckUpdateBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بررسی آپدیت" Padding="12,6" Margin="0,2,0,2" Click="CheckUpdateBtn_Click"/>
                                         </WrapPanel>
                                         <TextBlock Grid.Column="1" Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,8,0"/>
@@ -722,7 +817,7 @@
                                     <Ellipse x:Name="DrawerStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="DrawerStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock Text="v0.3.1" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock Text="v0.4.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Grid>
@@ -876,6 +971,24 @@
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
                             <Button x:Name="SyncApplyCodeBtn" Style="{DynamicResource XpActionButtonStyle}" Content="اعمال کد" Padding="14,5" Margin="0,0,8,0" Click="SyncApplyCodeBtn_Click"/>
                             <Button x:Name="SyncCloseBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بستن" Padding="14,5" Click="CloseSyncModal_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Grid x:Name="LogModal" Grid.Row="1" Panel.ZIndex="34" Background="#70000000" Visibility="Collapsed" MouseDown="ModalOverlay_MouseDown">
+                <Border x:Name="LogModalCard" MaxWidth="540" MaxHeight="480" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="14" Background="{DynamicResource MainBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="6" Padding="14" FlowDirection="RightToLeft">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="LogModalTitleText" Grid.Row="0" Text="لاگ اتصال و خطایابی" FontFamily="{DynamicResource LalezarFont}" FontSize="16" Foreground="{DynamicResource PrimaryTextBrush}" Margin="0,0,0,8"/>
+                        <TextBox x:Name="LogViewerBox" Grid.Row="1" IsReadOnly="True" FlowDirection="LeftToRight" FontFamily="Consolas, Courier New" FontSize="11.5" AcceptsReturn="True" TextWrapping="NoWrap" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" MinHeight="220" Style="{DynamicResource XpTextBoxStyle}"/>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,10,0,0">
+                            <Button x:Name="CopyLogBtn" Style="{DynamicResource XpActionButtonStyle}" Content="کپی لاگ" Padding="14,5" Margin="0,0,8,0" Click="CopyLogBtn_Click"/>
+                            <Button x:Name="CloseLogBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بستن" Padding="14,5" Click="CloseLogBtn_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>

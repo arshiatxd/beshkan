@@ -32,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -42,6 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
+import com.beshkan.app.engine.DeviceAppScanner
 import com.beshkan.app.model.InstalledAppInfo
 import com.beshkan.app.model.ManagedAppEntry
 import com.beshkan.app.ui.BeshkanStrings
@@ -61,6 +63,7 @@ fun ManagedAppListScreen(
     entries: List<ManagedAppEntry>,
     selectedIds: Set<String>,
     scanStatus: String,
+    isLocked: Boolean = false,
     onToggleSelect: (String, Boolean) -> Unit,
     onSelectAll: () -> Unit,
     onClearAll: () -> Unit,
@@ -86,10 +89,25 @@ fun ManagedAppListScreen(
             .fillMaxSize()
             .padding(horizontal = 14.dp, vertical = 10.dp)
     ) {
+        if (isLocked) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.statusWarn.copy(alpha = 0.14f))
+                    .border(1.dp, colors.statusWarn.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 7.dp)
+            ) {
+                Text(strings.lockedWhileConnected, fontFamily = font, fontSize = 12.sp, color = colors.statusWarn)
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
             singleLine = true,
+            shape = RoundedCornerShape(10.dp),
             placeholder = {
                 Text(
                     if (isSocial) strings.searchSocial else strings.searchGames,
@@ -113,18 +131,31 @@ fun ManagedAppListScreen(
 
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (isLocked) 0.5f else 1f)
         ) {
-            ActionPillButton(if (isSocial) strings.scanApps else strings.smartScan, onClick = onScan, accent = true, modifier = Modifier.weight(1f))
-            ActionPillButton(if (isSocial) strings.addApp else strings.addGame, onClick = onOpenAddModal, modifier = Modifier.weight(1f))
+            ActionPillButton(
+                if (isSocial) strings.scanApps else strings.smartScan,
+                onClick = { if (!isLocked) onScan() },
+                accent = true,
+                modifier = Modifier.weight(1f)
+            )
+            ActionPillButton(
+                if (isSocial) strings.addApp else strings.addGame,
+                onClick = { if (!isLocked) onOpenAddModal() },
+                modifier = Modifier.weight(1f)
+            )
         }
         Spacer(Modifier.height(6.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(if (isLocked) 0.5f else 1f)
         ) {
-            ActionPillButton(strings.selectAll, onClick = onSelectAll, modifier = Modifier.weight(1f))
-            ActionPillButton(strings.clearAll, onClick = onClearAll, modifier = Modifier.weight(1f))
+            ActionPillButton(strings.selectAll, onClick = { if (!isLocked) onSelectAll() }, modifier = Modifier.weight(1f))
+            ActionPillButton(strings.clearAll, onClick = { if (!isLocked) onClearAll() }, modifier = Modifier.weight(1f))
         }
 
         if (scanStatus.isNotBlank()) {
@@ -144,8 +175,9 @@ fun ManagedAppListScreen(
                     strings = strings,
                     entry = entry,
                     isSelected = isSelected,
-                    onToggle = { onToggleSelect(entry.id, !isSelected) },
-                    onDelete = if (entry.isCustom) { { onDeleteCustom(entry.id) } } else null
+                    isLocked = isLocked,
+                    onToggle = { if (!isLocked) onToggleSelect(entry.id, !isSelected) },
+                    onDelete = if (entry.isCustom && !isLocked) { { onDeleteCustom(entry.id) } } else null
                 )
             }
             item { Spacer(Modifier.height(12.dp)) }
@@ -158,6 +190,7 @@ private fun AppEntryCard(
     strings: BeshkanStrings,
     entry: ManagedAppEntry,
     isSelected: Boolean,
+    isLocked: Boolean,
     onToggle: () -> Unit,
     onDelete: (() -> Unit)?
 ) {
@@ -169,14 +202,15 @@ private fun AppEntryCard(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .alpha(if (isLocked) 0.72f else 1f)
             .clip(RoundedCornerShape(10.dp))
-            .background(colors.surface)
+            .background(if (isSelected) colors.statusOk.copy(alpha = 0.08f) else colors.surface)
             .border(
                 width = if (isSelected) 1.5.dp else 1.dp,
                 color = if (isSelected) colors.statusOk else colors.border,
                 shape = RoundedCornerShape(10.dp)
             )
-            .clickable(onClick = onToggle)
+            .clickable(enabled = !isLocked, onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         if (pkgToIcon != null) {
@@ -270,9 +304,9 @@ private fun CheckBoxCircle(checked: Boolean) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(22.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (checked) colors.statusOk.copy(alpha = 0.15f) else colors.mainBg)
-            .border(1.5.dp, if (checked) colors.statusOk else colors.border, RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (checked) colors.statusOk.copy(alpha = 0.18f) else colors.mainBg)
+            .border(1.5.dp, if (checked) colors.statusOk else colors.border, RoundedCornerShape(6.dp))
     ) {
         if (checked) CheckmarkIcon(colors.statusOk, 14.dp)
     }
@@ -333,79 +367,140 @@ fun QuickSelectOverlay(
     var query by remember { mutableStateOf("") }
     val filtered = remember(entries, query) {
         val q = query.trim().lowercase()
-        if (q.isEmpty()) entries else entries.filter { it.name.lowercase().contains(q) }
+        if (q.isEmpty()) entries else entries.filter {
+            it.name.lowercase().contains(q) || it.domains.any { d -> d.lowercase().contains(q) }
+        }
     }
+    val selectedCount = entries.count { selectedIds.contains(it.id) }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.58f))
             .clickable(onClick = onDismiss)
-            .padding(18.dp)
+            .padding(16.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 520.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(max = 560.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(colors.mainBg)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                .border(1.5.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                 .clickable(enabled = false) {}
-                .padding(14.dp)
         ) {
-            Text(title, fontFamily = font, fontWeight = FontWeight.Bold, fontSize = 17.sp, color = colors.primaryText)
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                singleLine = true,
-                placeholder = { Text(strings.searchGames, fontFamily = font, fontSize = 12.sp, color = colors.secondaryText) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedTextColor = colors.primaryText,
-                    unfocusedTextColor = colors.primaryText,
-                    focusedBorderColor = colors.accent,
-                    unfocusedBorderColor = colors.border,
-                    focusedContainerColor = colors.surface,
-                    unfocusedContainerColor = colors.surface
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionPillButton(strings.selectAll, onClick = onSelectAll, modifier = Modifier.weight(1f))
-                ActionPillButton(strings.clearAll, onClick = onClearAll, modifier = Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(8.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier.weight(1f, fill = false)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.titleBar)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                items(filtered, key = { it.id }) { e ->
-                    val checked = selectedIds.contains(e.id)
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(colors.surface)
-                            .border(1.dp, if (checked) colors.statusOk else colors.border, RoundedCornerShape(8.dp))
-                            .clickable { onToggleSelect(e.id, !checked) }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    ) {
-                        Text(
-                            text = e.name + if (e.isInstalled) "" else " (${strings.custom})",
-                            fontFamily = FontFamily.SansSerif,
-                            fontSize = 13.5.sp,
-                            color = colors.primaryText,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CheckBoxCircle(checked)
-                    }
+                Text(
+                    text = title,
+                    fontFamily = font,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = colors.titleBarText,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(colors.titleBarText.copy(alpha = 0.2f))
+                        .padding(horizontal = 9.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "$selectedCount / ${entries.size}",
+                        fontFamily = FontFamily.SansSerif,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.5.sp,
+                        color = colors.titleBarText
+                    )
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            ActionPillButton(strings.done, onClick = onDismiss, accent = true, modifier = Modifier.fillMaxWidth())
+
+            Column(modifier = Modifier.padding(14.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
+                    placeholder = { Text(strings.searchSocial, fontFamily = font, fontSize = 12.sp, color = colors.secondaryText) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = colors.primaryText,
+                        unfocusedTextColor = colors.primaryText,
+                        focusedBorderColor = colors.accent,
+                        unfocusedBorderColor = colors.border,
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ActionPillButton(strings.selectAll, onClick = onSelectAll, modifier = Modifier.weight(1f))
+                    ActionPillButton(strings.clearAll, onClick = onClearAll, modifier = Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.weight(1f, fill = false)
+                ) {
+                    items(filtered, key = { it.id }) { e ->
+                        val checked = selectedIds.contains(e.id)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (checked) colors.statusOk.copy(alpha = 0.10f) else colors.surface)
+                                .border(
+                                    width = if (checked) 1.4.dp else 1.dp,
+                                    color = if (checked) colors.statusOk else colors.border,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onToggleSelect(e.id, !checked) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text(
+                                        text = e.name,
+                                        fontFamily = FontFamily.SansSerif,
+                                        fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                        fontSize = 13.5.sp,
+                                        color = colors.primaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (e.isInstalled) {
+                                        BadgeChip(strings.installed, colors.statusOk)
+                                    } else if (e.isCustom) {
+                                        BadgeChip(strings.custom, colors.accent)
+                                    }
+                                }
+                                if (e.domains.isNotEmpty()) {
+                                    Text(
+                                        text = e.domains.take(2).joinToString(", "),
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 10.sp,
+                                        color = colors.secondaryText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.width(8.dp))
+                            CheckBoxCircle(checked)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                ActionPillButton(strings.done, onClick = onDismiss, accent = true, modifier = Modifier.fillMaxWidth())
+            }
         }
     }
 }
@@ -427,6 +522,7 @@ fun AddAppModalOverlay(
     var quickInput by remember { mutableStateOf("") }
     var nameInput by remember { mutableStateOf("") }
     var domainsInput by remember { mutableStateOf("") }
+    var validationError by remember { mutableStateOf("") }
 
     val filteredApps = remember(installedApps, search) {
         val q = search.trim().lowercase()
@@ -446,10 +542,10 @@ fun AddAppModalOverlay(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = 560.dp)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(max = 580.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(colors.mainBg)
-                .border(1.dp, colors.border, RoundedCornerShape(14.dp))
+                .border(1.5.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                 .clickable(enabled = false) {}
                 .padding(14.dp)
         ) {
@@ -469,8 +565,8 @@ fun AddAppModalOverlay(
             }
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                ActionPillButton(strings.pickInstalled, onClick = { tab = 0 }, accent = tab == 0, modifier = Modifier.weight(1f))
-                ActionPillButton(strings.addByDomain, onClick = { tab = 1 }, accent = tab == 1, modifier = Modifier.weight(1f))
+                ActionPillButton(strings.pickInstalled, onClick = { tab = 0; validationError = "" }, accent = tab == 0, modifier = Modifier.weight(1f))
+                ActionPillButton(strings.addByDomain, onClick = { tab = 1; validationError = "" }, accent = tab == 1, modifier = Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
 
@@ -479,6 +575,7 @@ fun AddAppModalOverlay(
                     value = search,
                     onValueChange = { search = it },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
                     placeholder = { Text(strings.searchInstalled, fontFamily = font, fontSize = 12.sp, color = colors.secondaryText) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.primaryText,
@@ -529,8 +626,9 @@ fun AddAppModalOverlay(
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = quickInput,
-                        onValueChange = { quickInput = it },
+                        onValueChange = { quickInput = it; validationError = "" },
                         singleLine = true,
+                        shape = RoundedCornerShape(10.dp),
                         placeholder = { Text("chatgpt / example.com", fontSize = 12.sp, color = colors.secondaryText) },
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = colors.primaryText,
@@ -547,14 +645,18 @@ fun AddAppModalOverlay(
                         if (detected != null) {
                             nameInput = detected.first
                             domainsInput = detected.second.joinToString("\n")
+                            validationError = ""
+                        } else {
+                            validationError = strings.invalidDomainErr
                         }
                     }, accent = true)
                 }
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = nameInput,
-                    onValueChange = { nameInput = it },
+                    onValueChange = { nameInput = it; validationError = "" },
                     singleLine = true,
+                    shape = RoundedCornerShape(10.dp),
                     placeholder = { Text(strings.appNameHint, fontFamily = font, fontSize = 12.sp, color = colors.secondaryText) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.primaryText,
@@ -569,9 +671,10 @@ fun AddAppModalOverlay(
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = domainsInput,
-                    onValueChange = { domainsInput = it },
+                    onValueChange = { domainsInput = it; validationError = "" },
                     minLines = 3,
                     maxLines = 5,
+                    shape = RoundedCornerShape(10.dp),
                     placeholder = { Text(strings.domainsHint, fontFamily = font, fontSize = 12.sp, color = colors.secondaryText) },
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedTextColor = colors.primaryText,
@@ -583,18 +686,56 @@ fun AddAppModalOverlay(
                     ),
                     modifier = Modifier.fillMaxWidth()
                 )
+                if (validationError.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(validationError, fontFamily = font, fontSize = 11.5.sp, color = colors.statusFail)
+                }
                 Spacer(Modifier.height(10.dp))
                 ActionPillButton(
                     label = strings.save,
                     accent = true,
                     onClick = {
-                        val domains = domainsInput.split('\n', ',', ' ')
-                            .map { it.trim() }
-                            .filter { it.isNotEmpty() }
-                        val finalName = nameInput.trim().ifBlank { domains.firstOrNull().orEmpty() }
-                        if (finalName.isNotBlank() && domains.isNotEmpty()) {
-                            onAddCustomDomain(finalName, domains)
+                        val rawDomains = domainsInput.split('\n', ',', ' ', ';')
+                            .mapNotNull { DeviceAppScanner.normalizeDomain(it) }
+                            .toMutableList()
+                        var resolvedName = nameInput.trim()
+
+                        if (rawDomains.isEmpty() && quickInput.isNotBlank()) {
+                            val detected = onSmartDetect(quickInput)
+                            if (detected != null) {
+                                if (resolvedName.isBlank()) resolvedName = detected.first
+                                rawDomains.addAll(detected.second.mapNotNull { DeviceAppScanner.normalizeDomain(it) })
+                            }
+                        }
+                        if (rawDomains.isEmpty() && resolvedName.isNotBlank()) {
+                            val detected = onSmartDetect(resolvedName)
+                            if (detected != null) {
+                                resolvedName = detected.first
+                                rawDomains.addAll(detected.second.mapNotNull { DeviceAppScanner.normalizeDomain(it) })
+                            }
+                        }
+
+                        val expanded = linkedSetOf<String>()
+                        for (d in rawDomains) {
+                            expanded.add(d)
+                            if (d.startsWith("www.")) {
+                                expanded.add(d.removePrefix("www."))
+                            } else if (d.count { it == '.' } == 1) {
+                                expanded.add("www.$d")
+                            }
+                        }
+
+                        val finalDomains = expanded.toList()
+                        val finalName = resolvedName.ifBlank {
+                            finalDomains.firstOrNull()?.removePrefix("www.")?.substringBefore('.')
+                                ?.replaceFirstChar { it.uppercase() }.orEmpty()
+                        }
+
+                        if (finalName.isNotBlank() && finalDomains.isNotEmpty()) {
+                            onAddCustomDomain(finalName, finalDomains)
                             onDismiss()
+                        } else {
+                            validationError = strings.invalidDomainErr
                         }
                     },
                     modifier = Modifier.fillMaxWidth()

@@ -312,6 +312,62 @@ public static class SmartTunnelService
             .ToList();
     }
 
+    public static string BuildFreedomFragmentXrayConfigJson(XrayFragmentSpec spec, int localSocksPort)
+    {
+        var inbound = new JsonObject
+        {
+            ["tag"] = "socks-in",
+            ["listen"] = "127.0.0.1",
+            ["port"] = localSocksPort,
+            ["protocol"] = "socks",
+            ["settings"] = new JsonObject
+            {
+                ["auth"] = "noauth",
+                ["udp"] = true
+            }
+        };
+
+        var fragmentOut = new JsonObject
+        {
+            ["tag"] = "fragment-out",
+            ["protocol"] = "freedom",
+            ["settings"] = new JsonObject
+            {
+                ["domainStrategy"] = "AsIs",
+                ["fragment"] = new JsonObject
+                {
+                    ["packets"] = string.IsNullOrWhiteSpace(spec.Packets) ? "tlshello" : spec.Packets,
+                    ["length"] = string.IsNullOrWhiteSpace(spec.Length) ? "10-20" : spec.Length,
+                    ["interval"] = string.IsNullOrWhiteSpace(spec.Interval) ? "10-20" : spec.Interval
+                }
+            },
+            ["streamSettings"] = new JsonObject
+            {
+                ["sockopt"] = new JsonObject
+                {
+                    ["tcpNoDelay"] = true
+                }
+            }
+        };
+
+        var rule = new JsonObject
+        {
+            ["type"] = "field",
+            ["inboundTag"] = new JsonArray("socks-in"),
+            ["outboundTag"] = "fragment-out"
+        };
+
+        var config = new JsonObject
+        {
+            ["log"] = new JsonObject { ["loglevel"] = "warning" },
+            ["inbounds"] = new JsonArray(inbound),
+            ["outbounds"] = new JsonArray(fragmentOut),
+            ["routing"] = new JsonObject { ["rules"] = new JsonArray(rule) }
+        };
+
+        return config.ToJsonString();
+    }
+
     public static string BuildWarpXrayConfigJson(
         WarpCredentials outer,
         string outerEndpoint,
@@ -1001,7 +1057,7 @@ public static class SmartTunnelService
                 {
                     var sw = Stopwatch.StartNew();
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                    req.Headers.Add("User-Agent", "Mozilla/5.0 Beshkan/0.3.1");
+                    req.Headers.Add("User-Agent", "Mozilla/5.0 Beshkan/0.4.0");
                     using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                     sw.Stop();
                     if ((int)resp.StatusCode is >= 200 and < 500)
@@ -1059,7 +1115,7 @@ public static class SmartTunnelService
 
             using (client)
             {
-                client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.1");
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.4.0");
                 return await client.GetStringAsync(url, cts.Token).ConfigureAwait(false);
             }
         }

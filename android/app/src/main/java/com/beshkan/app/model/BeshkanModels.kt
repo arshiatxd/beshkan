@@ -27,7 +27,8 @@ data class ProxyConfigEntry(
     val id: String,
     val name: String,
     val protocolLabel: String,
-    val uriOrJson: String
+    val uriOrJson: String,
+    val pingMs: Long? = null
 )
 
 data class AppSettings(
@@ -229,6 +230,12 @@ data class ThemePalette(
     }
 }
 
+data class XrayFragmentSpec(
+    val packets: String,
+    val length: String,
+    val interval: String
+)
+
 data class BypassStrategy(
     val id: String,
     val nameFa: String,
@@ -237,7 +244,8 @@ data class BypassStrategy(
     val descriptionFa: String,
     val descriptionEn: String,
     val cellularFriendly: Boolean,
-    val proxyArgs: List<String>
+    val proxyArgs: List<String>,
+    val xrayFragment: XrayFragmentSpec? = null
 )
 
 data class ManagedAppEntry(

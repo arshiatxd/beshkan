@@ -11,11 +11,25 @@ using Beshkan.Models;
 
 public static class SettingsStore
 {
+    public const int MaxStoredConfigs = 5000;
+
+    private const long MaxSettingsFileBytes = 16 * 1024 * 1024;
+    private const long MaxConfigsFileBytes = 32 * 1024 * 1024;
+
+    private static readonly object SaveLock = new();
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
         PropertyNameCaseInsensitive = true,
         DefaultIgnoreCondition = JsonIgnoreCondition.Never
+    };
+
+    private static readonly JsonSerializerOptions CompactJsonOptions = new()
+    {
+        WriteIndented = false,
+        PropertyNameCaseInsensitive = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
     };
 
     public static string DefaultDataDirectory =>
@@ -24,42 +38,102 @@ public static class SettingsStore
     public static string DefaultSettingsPath =>
         Path.Combine(DefaultDataDirectory, "settings.json");
 
+    public static string DefaultConfigsPath =>
+        Path.Combine(DefaultDataDirectory, "configs.json");
+
     public static string DefaultGamesPath =>
         Path.Combine(DefaultDataDirectory, "games.json");
 
     public static string DefaultSocialPath =>
         Path.Combine(DefaultDataDirectory, "social.json");
 
+    private static string ResolveConfigsPath(string? settingsFilePath)
+    {
+        if (string.IsNullOrWhiteSpace(settingsFilePath))
+        {
+            return DefaultConfigsPath;
+        }
+        string dir = Path.GetDirectoryName(settingsFilePath) ?? string.Empty;
+        string stem = Path.GetFileNameWithoutExtension(settingsFilePath);
+        return Path.Combine(dir, stem + ".configs.json");
+    }
+
     public static AppSettings LoadSettings(string? filePath = null)
     {
         string path = filePath ?? DefaultSettingsPath;
+        string configsPath = ResolveConfigsPath(filePath);
 
         try
         {
+            AppSettings settings;
             if (!File.Exists(path))
             {
-                return new AppSettings();
+                settings = new AppSettings();
+            }
+            else
+            {
+                var info = new FileInfo(path);
+                if (info.Length <= 0 || info.Length > MaxSettingsFileBytes)
+                {
+                    settings = new AppSettings();
+                }
+                else
+                {
+                    string json = File.ReadAllText(path, Encoding.UTF8);
+                    settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions) ?? new AppSettings();
+                }
             }
 
-            var info = new FileInfo(path);
-            if (info.Length <= 0 || info.Length > 256 * 1024)
+            bool configsFileExists = File.Exists(configsPath);
+            if (configsFileExists)
             {
-                return new AppSettings();
-            }
-
-            string json = File.ReadAllText(path, Encoding.UTF8);
-            var settings = JsonSerializer.Deserialize<AppSettings>(json, JsonOptions);
-            if (settings == null)
-            {
-                return new AppSettings();
+                var sidecarConfigs = LoadConfigsFile(configsPath);
+                if (sidecarConfigs.Count > 0 || settings.ProxyConfigs == null || settings.ProxyConfigs.Count == 0)
+                {
+                    settings.ProxyConfigs = sidecarConfigs;
+                }
             }
 
             SanitizeSettings(settings);
+
+            if (!configsFileExists && filePath == null && settings.ProxyConfigs.Count > 0)
+            {
+                try
+                {
+                    SaveSettings(settings, null);
+                }
+                catch
+                {
+                }
+            }
+
             return settings;
         }
         catch
         {
             return new AppSettings();
+        }
+    }
+
+    private static List<ProxyConfigEntry> LoadConfigsFile(string configsPath)
+    {
+        try
+        {
+            if (!File.Exists(configsPath))
+            {
+                return new List<ProxyConfigEntry>();
+            }
+            var info = new FileInfo(configsPath);
+            if (info.Length <= 0 || info.Length > MaxConfigsFileBytes)
+            {
+                return new List<ProxyConfigEntry>();
+            }
+            string json = File.ReadAllText(configsPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize<List<ProxyConfigEntry>>(json, CompactJsonOptions) ?? new List<ProxyConfigEntry>();
+        }
+        catch
+        {
+            return new List<ProxyConfigEntry>();
         }
     }
 
@@ -162,35 +236,7 @@ public static class SettingsStore
         }
 
         s.ActiveProxyId ??= string.Empty;
-        if (s.ProxyConfigs == null)
-        {
-            s.ProxyConfigs = new List<ProxyConfigEntry>();
-        }
-        else
-        {
-            var seenUris = new HashSet<string>(StringComparer.Ordinal);
-            var cleanConfigs = new List<ProxyConfigEntry>(s.ProxyConfigs.Count);
-            foreach (var cfg in s.ProxyConfigs)
-            {
-                if (cfg == null || string.IsNullOrWhiteSpace(cfg.Id) || string.IsNullOrWhiteSpace(cfg.UriOrJson))
-                {
-                    continue;
-                }
-                string u = cfg.UriOrJson.Trim();
-                if (!seenUris.Add(u))
-                {
-                    continue;
-                }
-                cleanConfigs.Add(new ProxyConfigEntry
-                {
-                    Id = cfg.Id.Trim(),
-                    Name = string.IsNullOrWhiteSpace(cfg.Name) ? "Config" : cfg.Name.Trim(),
-                    ProtocolLabel = string.IsNullOrWhiteSpace(cfg.ProtocolLabel) ? "PROXY" : cfg.ProtocolLabel.Trim(),
-                    UriOrJson = u
-                });
-            }
-            s.ProxyConfigs = cleanConfigs;
-        }
+        s.ProxyConfigs = SanitizeProxyConfigs(s.ProxyConfigs);
 
         s.SelectedIspId = string.IsNullOrWhiteSpace(s.SelectedIspId) ? "auto" : s.SelectedIspId.Trim().ToLowerInvariant();
         s.WarpAccountAJson ??= string.Empty;
@@ -203,11 +249,56 @@ public static class SettingsStore
             : new Dictionary<string, string>(s.RouteBookByIsp, StringComparer.OrdinalIgnoreCase);
     }
 
+    public static List<ProxyConfigEntry> SanitizeProxyConfigs(IEnumerable<ProxyConfigEntry>? rawConfigs)
+    {
+        if (rawConfigs == null)
+        {
+            return new List<ProxyConfigEntry>();
+        }
+
+        var seenUris = new HashSet<string>(StringComparer.Ordinal);
+        var cleanConfigs = new List<ProxyConfigEntry>();
+        foreach (var cfg in rawConfigs)
+        {
+            if (cleanConfigs.Count >= MaxStoredConfigs)
+            {
+                break;
+            }
+            if (cfg == null || string.IsNullOrWhiteSpace(cfg.Id) || string.IsNullOrWhiteSpace(cfg.UriOrJson))
+            {
+                continue;
+            }
+            string u = cfg.UriOrJson.Trim();
+            if (!seenUris.Add(u))
+            {
+                continue;
+            }
+            cleanConfigs.Add(new ProxyConfigEntry
+            {
+                Id = cfg.Id.Trim(),
+                Name = string.IsNullOrWhiteSpace(cfg.Name) ? "Config" : cfg.Name.Trim(),
+                ProtocolLabel = string.IsNullOrWhiteSpace(cfg.ProtocolLabel) ? "PROXY" : cfg.ProtocolLabel.Trim(),
+                UriOrJson = u,
+                PingMs = cfg.PingMs
+            });
+        }
+        return cleanConfigs;
+    }
+
     public static void SaveSettings(AppSettings settings, string? filePath = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         string path = filePath ?? DefaultSettingsPath;
-        AtomicWriteJson(path, settings);
+        string configsPath = ResolveConfigsPath(filePath);
+        lock (SaveLock)
+        {
+            var sanitizedConfigs = SanitizeProxyConfigs(settings.ProxyConfigs);
+            settings.ProxyConfigs = sanitizedConfigs;
+            AtomicWriteJson(configsPath, sanitizedConfigs, CompactJsonOptions);
+            var slim = settings.ShallowClone();
+            slim.ProxyConfigs = new List<ProxyConfigEntry>();
+            AtomicWriteJson(path, slim, JsonOptions);
+        }
     }
 
     public static List<GameEntry> LoadGames(string? filePath = null)
@@ -382,7 +473,7 @@ public static class SettingsStore
         }
     }
 
-    private static void AtomicWriteJson<T>(string filePath, T payload)
+    private static void AtomicWriteJson<T>(string filePath, T payload, JsonSerializerOptions? options = null)
     {
         string? dir = Path.GetDirectoryName(filePath);
         if (!string.IsNullOrEmpty(dir) && !Directory.Exists(dir))
@@ -391,7 +482,7 @@ public static class SettingsStore
         }
 
         string tempPath = filePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        string json = JsonSerializer.Serialize(payload, JsonOptions);
+        string json = JsonSerializer.Serialize(payload, options ?? JsonOptions);
 
         try
         {

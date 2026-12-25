@@ -658,6 +658,7 @@ namespace Beshkan.Services
             new IPEndPoint(IPAddress.Parse("10.202.10.11"), 53),
             new IPEndPoint(IPAddress.Parse("94.103.125.157"), 53),
             new IPEndPoint(IPAddress.Parse("94.103.125.158"), 53),
+            new IPEndPoint(IPAddress.Parse("91.92.255.160"), 53),
             new IPEndPoint(IPAddress.Parse("10.202.10.202"), 53),
             new IPEndPoint(IPAddress.Parse("10.202.10.102"), 53),
             new IPEndPoint(IPAddress.Parse("178.22.122.100"), 53),
@@ -676,12 +677,21 @@ namespace Beshkan.Services
             new IPEndPoint(IPAddress.Parse("185.51.200.2"), 53),
             new IPEndPoint(IPAddress.Parse("185.55.226.26"), 53),
             new IPEndPoint(IPAddress.Parse("185.55.225.25"), 53),
+            new IPEndPoint(IPAddress.Parse("91.92.255.160"), 53),
             new IPEndPoint(IPAddress.Parse("78.157.42.100"), 53),
             new IPEndPoint(IPAddress.Parse("78.157.42.101"), 53),
             new IPEndPoint(IPAddress.Parse("10.202.10.10"), 53),
             new IPEndPoint(IPAddress.Parse("10.202.10.11"), 53),
             new IPEndPoint(IPAddress.Parse("94.103.125.157"), 53),
             new IPEndPoint(IPAddress.Parse("94.103.125.158"), 53)
+        };
+
+        private static readonly string[] SplitHelloDohEndpoints = new[]
+        {
+            "https://1.1.1.1/dns-query",
+            "https://8.8.8.8/dns-query",
+            "https://94.140.14.14/dns-query",
+            "https://dns.google/dns-query"
         };
 
         private static readonly string[] AntiSanctionDohEndpoints = new[]
@@ -780,6 +790,8 @@ namespace Beshkan.Services
         private readonly ConcurrentDictionary<string, (IPAddress[] Ips, DateTimeOffset ExpiresAt, bool IsAntiSanction)> _cache = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<string, Lazy<Task<IPAddress[]>>> _inflight = new(StringComparer.OrdinalIgnoreCase);
         private readonly ConcurrentDictionary<int, HttpClient> _httpClients = new();
+        private HttpClient? _splitDohClient;
+        private readonly object _splitDohLock = new();
         private readonly ConcurrentDictionary<uint, byte> _antiSanctionProxyIps = new();
         private readonly CancellationTokenSource _disposeCts = new();
         private volatile IPEndPoint[] _workingGamingAntiSanction = Array.Empty<IPEndPoint>();
@@ -2128,7 +2140,35 @@ namespace Beshkan.Services
                 }
             }
 
+            if (backendSocksPort <= 0 && !token.IsCancellationRequested)
+            {
+                var splitClient = GetOrCreateSplitDohClient();
+                using var splitCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                splitCts.CancelAfter(TimeSpan.FromMilliseconds(2200));
+                var splitWinner = new TaskCompletionSource<DnsResolutionResult?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                var splitTasks = new List<Task<bool>>(SplitHelloDohEndpoints.Length);
+                foreach (var endpoint in SplitHelloDohEndpoints)
+                {
+                    splitTasks.Add(QuerySingleDohAsync(splitClient, endpoint, query, splitWinner, splitCts));
+                }
+                await Task.WhenAll(splitTasks).ConfigureAwait(false);
+                if (splitWinner.Task.IsCompletedSuccessfully && splitWinner.Task.Result is { Ips.Length: > 0 } sr)
+                {
+                    return sr with { Summary = "split-" + sr.Summary };
+                }
+            }
+
             return null;
+        }
+
+        private HttpClient GetOrCreateSplitDohClient()
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            lock (_splitDohLock)
+            {
+                _splitDohClient ??= SplitHelloHttp.CreateSplitHttpClient(TimeSpan.FromMilliseconds(1600), TimeSpan.FromMilliseconds(2200));
+                return _splitDohClient;
+            }
         }
 
         private static async Task<bool> QuerySingleDohAsync(
@@ -2353,6 +2393,12 @@ namespace Beshkan.Services
             foreach (var client in _httpClients.Values)
             {
                 client.Dispose();
+            }
+
+            lock (_splitDohLock)
+            {
+                _splitDohClient?.Dispose();
+                _splitDohClient = null;
             }
 
             _httpClients.Clear();

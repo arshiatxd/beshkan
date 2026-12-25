@@ -23,7 +23,8 @@ data class ImportedProxyResult(
 )
 
 object ProxyFileImporter {
-    const val MAX_FILE_BYTES = 2 * 1024 * 1024
+    const val MAX_FILE_BYTES = 16 * 1024 * 1024
+    const val MAX_IMPORTED_ENTRIES = 5000
 
     private const val NPVT_LOCKED_MESSAGE =
         "Encrypted .npvt files are locked to NapsternetV and cannot be read by other apps. Export or import an unlocked .json, .txt, .yaml, .sub file, or a vless:// / vmess:// / trojan:// / ss:// link."
@@ -42,9 +43,13 @@ object ProxyFileImporter {
     private val SINGBOX_PROXY_TYPES = setOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http")
     private val NON_PROXY_XRAY_PROTOCOLS = setOf("freedom", "blackhole", "dns", "loopback")
 
-    private val PROXY_URI_REGEX = Regex("(?i)\\b(?:vless|vmess|trojan|ss|socks5|socks)://[^\\s<>\"'`]+")
-    private val HTTP_URI_REGEX = Regex("(?i)\\bhttps?://[^\\s<>\"'`]+")
+    private val PROXY_URI_REGEX = Regex("(?i)(?<![A-Za-z0-9+.-])(?:vless|vmess|trojan|ss|socks5h|socks5|socks)://[^\\s<>\"'`]+")
+    private val HTTP_URI_REGEX = Regex("(?i)(?<![A-Za-z0-9+.-])https?://[^\\s<>\"'`]+")
     private val BASE64_CHARS_REGEX = Regex("^[A-Za-z0-9+/=_-]+$")
+    private val EMBEDDED_BASE64_REGEX = Regex("(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{32,}={0,2}(?![A-Za-z0-9+/=_-])")
+    private val CODE_FENCE_REGEX = Regex("```(?:[A-Za-z0-9_-]+)?\\s*([\\s\\S]*?)```")
+    private val PROXIES_HEADER_REGEX = Regex("(?im)^\\s*proxies\\s*:")
+    private val ENCODED_SCHEME_TOKEN_REGEX = Regex("(?i)[^\\s<>\"'`]*%3A%2F%2F[^\\s<>\"'`]+")
 
     fun inspectHeaderHex(bytes: ByteArray, maxBytes: Int = 8): String {
         if (bytes.isEmpty()) return ""
@@ -64,7 +69,7 @@ object ProxyFileImporter {
             return Result.failure(IllegalArgumentException("File is empty."))
         }
         if (bytes.size > MAX_FILE_BYTES) {
-            return Result.failure(IllegalArgumentException("File is too large (max 2 MB)."))
+            return Result.failure(IllegalArgumentException("File is too large (max 16 MB)."))
         }
 
         val effectiveBytes = if (isGzip(bytes)) {
@@ -84,21 +89,40 @@ object ProxyFileImporter {
             return Result.failure(IllegalArgumentException(msg))
         }
 
-        val decoded = String(effectiveBytes, StandardCharsets.UTF_8).removePrefix("\uFEFF").trim()
+        val decoded = normalizeMessyText(String(effectiveBytes, StandardCharsets.UTF_8))
         return parseTextInternal(decoded, sourceLabel, ext, base64Depth = 2)
     }
 
     fun importText(rawText: String, sourceName: String = "Shared text"): Result<ImportedProxyResult> {
         val sourceLabel = sourceName.trim().ifEmpty { "Shared text" }
-        val text = rawText.removePrefix("\uFEFF").trim()
+        val text = normalizeMessyText(rawText)
         if (text.isEmpty()) {
             return Result.failure(IllegalArgumentException("No proxy text found."))
         }
         val bytesLen = text.toByteArray(StandardCharsets.UTF_8).size
         if (bytesLen > MAX_FILE_BYTES) {
-            return Result.failure(IllegalArgumentException("Text is too large (max 2 MB)."))
+            return Result.failure(IllegalArgumentException("Text is too large (max 16 MB)."))
         }
         return parseTextInternal(text, sourceLabel, extractExtension(sourceLabel), base64Depth = 2)
+    }
+
+    private fun normalizeMessyText(raw: String): String {
+        if (raw.isEmpty()) return ""
+        val sb = StringBuilder(raw.length)
+        for (ch in raw) {
+            if (ch == '\uFEFF' || ch == '\u200B' || ch == '\u200C' || ch == '\u200D' ||
+                ch == '\u200E' || ch == '\u200F' || ch == '\u2060' || ch == '\u00AD' ||
+                ch in '\u202A'..'\u202E' || ch in '\u2066'..'\u2069'
+            ) {
+                continue
+            }
+            sb.append(ch)
+        }
+        var cleaned = sb.toString()
+        if (cleaned.contains("&amp;", ignoreCase = true)) {
+            cleaned = cleaned.replace("&amp;", "&", ignoreCase = true)
+        }
+        return cleaned.trim()
     }
 
     private fun parseTextInternal(
@@ -111,38 +135,71 @@ object ProxyFileImporter {
             return Result.failure(IllegalArgumentException("File is empty."))
         }
 
-        if (text.startsWith("{") || text.startsWith("[")) {
-            val jsonEntries = parseJsonEntries(text)
-            if (jsonEntries.isNotEmpty()) {
-                return Result.success(ImportedProxyResult(jsonEntries, sourceLabel))
-            }
-        }
+        val collected = ArrayList<ImportedProxyEntry>()
+        val seen = HashSet<String>()
 
-        val directUris = extractUriEntries(text)
-        if (directUris.isNotEmpty()) {
-            return Result.success(ImportedProxyResult(directUris, sourceLabel))
-        }
-
-        if (text.contains("%3A%2F%2F", ignoreCase = true)) {
-            val urlDecoded = runCatching {
-                URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8.name())
-            }.getOrNull()?.trim()
-            if (!urlDecoded.isNullOrEmpty() && urlDecoded != text) {
-                val urlUris = extractUriEntries(urlDecoded)
-                if (urlUris.isNotEmpty()) {
-                    return Result.success(ImportedProxyResult(urlUris, sourceLabel))
+        fun appendUnique(items: List<ImportedProxyEntry>) {
+            for (item in items) {
+                if (collected.size >= MAX_IMPORTED_ENTRIES) break
+                if (seen.add(item.uriOrJson)) {
+                    collected.add(item)
                 }
             }
         }
 
-        if (ext == ".yaml" || ext == ".yml" || text.contains(Regex("(?im)^\\s*proxies\\s*:"))) {
-            val yamlEntries = parseClashYamlEntries(text)
-            if (yamlEntries.isNotEmpty()) {
-                return Result.success(ImportedProxyResult(yamlEntries, sourceLabel))
+        if (text.startsWith("{") || text.startsWith("[")) {
+            appendUnique(parseJsonEntries(text))
+        }
+
+        if (collected.size < MAX_IMPORTED_ENTRIES) {
+            appendUnique(extractDirectProxyUris(text))
+        }
+
+        if (collected.size < MAX_IMPORTED_ENTRIES && text.contains("%3A%2F%2F", ignoreCase = true)) {
+            for (m in ENCODED_SCHEME_TOKEN_REGEX.findAll(text)) {
+                if (collected.size >= MAX_IMPORTED_ENTRIES) break
+                val decoded = runCatching {
+                    URLDecoder.decode(m.value.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+                }.getOrNull()
+                if (!decoded.isNullOrEmpty() && decoded != m.value) {
+                    appendUnique(extractDirectProxyUris(decoded))
+                }
+            }
+            if (collected.isEmpty()) {
+                val urlDecoded = runCatching {
+                    URLDecoder.decode(text.replace("+", "%2B"), StandardCharsets.UTF_8.name())
+                }.getOrNull()?.trim()
+                if (!urlDecoded.isNullOrEmpty() && urlDecoded != text) {
+                    appendUnique(extractDirectProxyUris(urlDecoded))
+                }
             }
         }
 
-        if (base64Depth > 0) {
+        if (collected.size < MAX_IMPORTED_ENTRIES && text.contains("```")) {
+            for (fence in CODE_FENCE_REGEX.findAll(text)) {
+                if (collected.size >= MAX_IMPORTED_ENTRIES) break
+                val block = fence.groupValues.getOrNull(1)?.trim().orEmpty()
+                if (block.isEmpty()) continue
+                if (block.startsWith("{") || block.startsWith("[")) {
+                    appendUnique(parseJsonEntries(block))
+                }
+                if (PROXIES_HEADER_REGEX.containsMatchIn(block)) {
+                    appendUnique(parseClashYamlEntries(block))
+                }
+            }
+        }
+
+        if (collected.size < MAX_IMPORTED_ENTRIES && text.contains('{') && !(text.startsWith("{") && collected.isNotEmpty())) {
+            appendUnique(extractEmbeddedJsonEntries(text, MAX_IMPORTED_ENTRIES - collected.size))
+        }
+
+        if (collected.size < MAX_IMPORTED_ENTRIES &&
+            (ext == ".yaml" || ext == ".yml" || PROXIES_HEADER_REGEX.containsMatchIn(text))
+        ) {
+            appendUnique(parseClashYamlEntries(text))
+        }
+
+        if (base64Depth > 0 && collected.size < MAX_IMPORTED_ENTRIES) {
             val compact = text.replace("\r", "").replace("\n", "").replace(" ", "").replace("\t", "")
             if (compact.length >= 16 && BASE64_CHARS_REGEX.matches(compact)) {
                 val decodedBytes = runCatching { decodeBase64Flexible(compact) }.getOrNull()
@@ -153,30 +210,128 @@ object ProxyFileImporter {
                         decodedBytes
                     }
                     if (isLikelyBinary(unwrapped)) {
-                        val headerAscii = String(
-                            unwrapped,
-                            0,
-                            minOf(8, unwrapped.size),
-                            StandardCharsets.ISO_8859_1
-                        )
-                        val msg = if (ext in NPVT_EXTENSIONS || headerAscii.startsWith("npvt", ignoreCase = true)) {
-                            NPVT_LOCKED_MESSAGE
-                        } else {
-                            "Encrypted or binary payload detected. Import an unlocked .json, .txt, .yaml, .sub file, or a proxy URI link."
+                        if (collected.isEmpty()) {
+                            val headerAscii = String(
+                                unwrapped,
+                                0,
+                                minOf(8, unwrapped.size),
+                                StandardCharsets.ISO_8859_1
+                            )
+                            val msg = if (ext in NPVT_EXTENSIONS || headerAscii.startsWith("npvt", ignoreCase = true)) {
+                                NPVT_LOCKED_MESSAGE
+                            } else {
+                                "Encrypted or binary payload detected. Import an unlocked .json, .txt, .yaml, .sub file, or a proxy URI link."
+                            }
+                            return Result.failure(IllegalArgumentException(msg))
                         }
-                        return Result.failure(IllegalArgumentException(msg))
+                    } else {
+                        val decodedText = normalizeMessyText(String(unwrapped, StandardCharsets.UTF_8))
+                        if (decodedText.isNotEmpty() && decodedText != text) {
+                            val nested = parseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1)
+                            if (nested.isSuccess) {
+                                appendUnique(nested.getOrThrow().entries)
+                            }
+                        }
                     }
-                    val decodedText = String(unwrapped, StandardCharsets.UTF_8).removePrefix("\uFEFF").trim()
-                    if (decodedText.isNotEmpty() && decodedText != text) {
-                        val nested = parseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1)
-                        if (nested.isSuccess) return nested
+                }
+            } else {
+                val masked = PROXY_URI_REGEX.replace(text, " ")
+                var inspected = 0
+                for (match in EMBEDDED_BASE64_REGEX.findAll(masked)) {
+                    if (collected.size >= MAX_IMPORTED_ENTRIES || inspected >= 400) break
+                    val token = match.value
+                    if (token.length > 512 * 1024) continue
+                    inspected++
+                    val decodedBytes = runCatching { decodeBase64Flexible(token) }.getOrNull() ?: continue
+                    if (decodedBytes.size < 12) continue
+                    val unwrapped = if (isGzip(decodedBytes)) {
+                        decompressGzipLimited(decodedBytes, MAX_FILE_BYTES).getOrNull() ?: decodedBytes
+                    } else {
+                        decodedBytes
+                    }
+                    if (isLikelyBinary(unwrapped)) continue
+                    val decodedText = normalizeMessyText(String(unwrapped, StandardCharsets.UTF_8))
+                    if (decodedText.length < 10) continue
+                    if (!decodedText.contains("://") &&
+                        !decodedText.contains('{') &&
+                        !decodedText.contains("proxies:", ignoreCase = true)
+                    ) {
+                        continue
+                    }
+                    val nested = parseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1)
+                    if (nested.isSuccess) {
+                        appendUnique(nested.getOrThrow().entries)
                     }
                 }
             }
         }
 
+        if (collected.isEmpty()) {
+            appendUnique(extractExplicitHttpProxyUris(text))
+        }
+
+        if (collected.isNotEmpty()) {
+            return Result.success(ImportedProxyResult(collected, sourceLabel))
+        }
+
         val fallback = if (ext in NPVT_EXTENSIONS) NPVT_LOCKED_MESSAGE else NOT_FOUND_MESSAGE
         return Result.failure(IllegalArgumentException(fallback))
+    }
+
+    private fun extractEmbeddedJsonEntries(text: String, maxEntries: Int): List<ImportedProxyEntry> {
+        val entries = mutableListOf<ImportedProxyEntry>()
+        if (maxEntries <= 0) return entries
+        val len = text.length
+        var i = 0
+        var scanned = 0
+        while (i < len && entries.size < maxEntries && scanned < 200) {
+            val start = text.indexOf('{', i)
+            if (start < 0) break
+            var depth = 0
+            var inStr = false
+            var escaped = false
+            var end = -1
+            val limit = minOf(len, start + 256 * 1024)
+            for (j in start until limit) {
+                val c = text[j]
+                if (inStr) {
+                    if (escaped) escaped = false
+                    else if (c == '\\') escaped = true
+                    else if (c == '"') inStr = false
+                    continue
+                }
+                when (c) {
+                    '"' -> inStr = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) {
+                            end = j
+                            break
+                        }
+                    }
+                }
+            }
+            if (end < 0) {
+                i = start + 1
+                continue
+            }
+            val candidate = text.substring(start, end + 1)
+            if (candidate.contains("\"outbounds\"", ignoreCase = true) ||
+                candidate.contains("\"servers\"", ignoreCase = true) ||
+                candidate.contains("\"protocol\"", ignoreCase = true) ||
+                (candidate.contains("\"add\"") && candidate.contains("\"id\"")) ||
+                (candidate.contains("\"server\"", ignoreCase = true) && candidate.contains("\"server_port\"", ignoreCase = true))
+            ) {
+                scanned++
+                for (p in parseJsonEntries(candidate)) {
+                    if (entries.size >= maxEntries) break
+                    entries.add(p)
+                }
+            }
+            i = end + 1
+        }
+        return entries
     }
 
     private fun parseJsonEntries(text: String): List<ImportedProxyEntry> {
@@ -430,20 +585,30 @@ object ProxyFileImporter {
         }
     }
 
-    private fun extractUriEntries(text: String): List<ImportedProxyEntry> {
+    private fun extractDirectProxyUris(text: String): List<ImportedProxyEntry> {
         val entries = mutableListOf<ImportedProxyEntry>()
         val seen = HashSet<String>()
 
         for (match in PROXY_URI_REGEX.findAll(text)) {
-            val candidate = trimTrailingPunctuation(match.value)
+            if (entries.size >= MAX_IMPORTED_ENTRIES) break
+            var candidate = trimTrailingPunctuation(match.value)
+            if (candidate.startsWith("socks5h://", ignoreCase = true)) {
+                candidate = "socks5://" + candidate.substring("socks5h://".length)
+            }
             if (seen.add(candidate)) {
                 addParsedEntry(entries, candidate)
             }
         }
 
-        if (entries.isNotEmpty()) return entries
+        return entries
+    }
+
+    private fun extractExplicitHttpProxyUris(text: String): List<ImportedProxyEntry> {
+        val entries = mutableListOf<ImportedProxyEntry>()
+        val seen = HashSet<String>()
 
         for (match in HTTP_URI_REGEX.findAll(text)) {
+            if (entries.size >= MAX_IMPORTED_ENTRIES) break
             val candidate = trimTrailingPunctuation(match.value)
             if (!isExplicitProxyHttpUri(candidate)) continue
             if (seen.add(candidate)) {
@@ -471,11 +636,16 @@ object ProxyFileImporter {
     private fun trimTrailingPunctuation(raw: String): String {
         var value = raw.trim()
         while (value.isNotEmpty()) {
+            if (value.endsWith("__")) {
+                value = value.dropLast(2)
+                continue
+            }
             val last = value.last()
             val shouldTrim = when (last) {
-                ',', ';', '.', '>' -> true
+                ',', ';', '.', '>', '*', '~', '|', '`', '"', '\'' -> true
                 ')' -> value.count { it == ')' } > value.count { it == '(' }
                 ']' -> value.count { it == ']' } > value.count { it == '[' }
+                '}' -> value.count { it == '}' } > value.count { it == '{' }
                 else -> false
             }
             if (shouldTrim) {
@@ -788,7 +958,7 @@ object ProxyFileImporter {
                 if (read <= 0) break
                 total += read
                 if (total > maxBytes) {
-                    throw IllegalArgumentException("Decompressed file exceeds 2 MB limit.")
+                    throw IllegalArgumentException("Decompressed file exceeds 16 MB limit.")
                 }
                 output.write(buf, 0, read)
             }

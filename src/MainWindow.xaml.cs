@@ -29,6 +29,7 @@ public partial class MainWindow : Window
     private readonly CustomProxyService _customProxy = new();
     private readonly CustomProxyService _smartTunnelProxy = new();
     private readonly TunnelStallDetector _smartTunnelStall = new();
+    private readonly DiagnosticLogger _diag = new();
     private IspProfile _activeIspProfile = IspProfileService.Profiles[0];
     private int _rotatingSmartTunnel;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
@@ -345,8 +346,12 @@ public partial class MainWindow : Window
             UpdateIspBadgeUi(activeIsp);
             _dnsService.SetPreferredAntiSanctionDns(activeIsp.PreferredAntiSanctionDns);
 
+            string targetsSummary = BuildTargetsLogSummary(selectedGames, selectedSocial, activeDomains.Count);
+            _diag.BeginSession("0.4.0", "Direct DPI", $"{activeIsp.ShortName} (selected={_settings.SelectedIspId})", targetsSummary);
+
             if (activeDomains.Count == 0)
             {
+                _diag.SetStatus("Failed: no active domains");
                 SetUiFailedState(T("هیچ سرور معتبری برای اتصال یافت نشد. پلتفرم یا دامنه‌ها را بررسی کنید.", "No valid endpoints found. Check your selected platform or domains."));
                 return;
             }
@@ -357,6 +362,7 @@ public partial class MainWindow : Window
             }
             catch (InvalidOperationException)
             {
+                _diag.SetStatus("Failed: port 1080 busy");
                 SetUiFailedState(T("پورت محلی 1080 توسط برنامه دیگری اشغال است. برنامه رقیب را ببندید و دوباره تلاش کنید.", "Local port 1080 is already in use. Close the conflicting app and retry."));
                 return;
             }
@@ -392,6 +398,7 @@ public partial class MainWindow : Window
                 detectedDnsRedirect = await _dnsService.ProbeWorkingDnsRedirectAsync("discord.com", token);
             }
             _dnsRedirectEndpoint = detectedDnsRedirect;
+            _diag.SetDnsProbe($"sysClean={dnsAllClean} ({sysDnsProbeTask.Result.Summary}) | yandex1253={yandex1253Ok} | opendns5353={openDns5353Ok} | redirect={detectedDnsRedirect?.ToString() ?? "none"} | antiSanction={_dnsService.HasWorkingAntiSanctionDns}");
 
             var orderedStrategies = IspProfileService.OrderStrategiesForIsp(activeIsp.Id, _settings.LastWorkingStrategyName);
             bool telegramSelected = selectedSocial.Any(s => string.Equals(s.Id, "telegram", StringComparison.OrdinalIgnoreCase));
@@ -403,6 +410,7 @@ public partial class MainWindow : Window
                 () => _socksRelay.BackendPort,
                 orderedStrategies[0].KernelProfile,
                 telegramSelected);
+            _diag.Log("KERNEL", $"active={kernelActive} tcp={_kernelShield.IsTcpDesyncActive} quic={_kernelShield.IsQuicDropActive} splitDns={_kernelShield.IsSplitDnsActive} err={_kernelShield.LastErrorCode}");
 
             bool verified = false;
             long latency = 0;
@@ -420,38 +428,63 @@ public partial class MainWindow : Window
                 token.ThrowIfCancellationRequested();
 
                 SetUiConnectingState(strategy.Name);
+                var stepSw = Stopwatch.StartNew();
 
                 int backendPort = SocksRelayService.ReserveFreeLoopbackPort();
                 _socksRelay.BackendPort = backendPort;
+                bool isXrayFrag = strategy.XrayFragment != null;
+                string engineKind = isXrayFrag ? "Xray-Fragment" : "ByeDPI";
 
                 string adaptedEngineArgs = kernelActive
                     ? string.Empty
                     : SystemUtilities.AdaptEngineArgumentsForIsp(strategy.EngineArguments, yandex1253Ok, openDns5353Ok, detectedDnsRedirect);
 
-                if (kernelActive)
+                bool proxyAlive;
+                string launchErr = string.Empty;
+                if (isXrayFrag)
                 {
-                    _kernelShield.UpdateProfile(strategy.KernelProfile);
-                    LaunchProxyOnly(strategy, backendPort);
-                    await WaitForPortAsync(backendPort, 450, token);
+                    StopProcess(ref _proxyProcess);
+                    if (kernelActive)
+                    {
+                        _kernelShield.UpdateProfile(strategy.KernelProfile);
+                    }
+                    string fragJson = SmartTunnelService.BuildFreedomFragmentXrayConfigJson(strategy.XrayFragment!, backendPort);
+                    var (xOk, xErr) = await _customProxy.StartRawConfigAsync(_coreDir, fragJson, backendPort, token);
+                    proxyAlive = xOk && _customProxy.IsRunning;
+                    launchErr = xErr;
                 }
                 else
                 {
-                    LaunchEngines(strategy, backendPort, adaptedEngineArgs);
-                    await Task.Delay(750, token);
+                    _customProxy.Stop();
+                    if (kernelActive)
+                    {
+                        _kernelShield.UpdateProfile(strategy.KernelProfile);
+                        LaunchProxyOnly(strategy, backendPort);
+                        await WaitForPortAsync(backendPort, 450, token);
+                    }
+                    else
+                    {
+                        LaunchEngines(strategy, backendPort, adaptedEngineArgs);
+                        await Task.Delay(750, token);
+                    }
+
+                    if (_tunnelLayerBlocked)
+                    {
+                        StopProcess(ref _tunnelProcess);
+                    }
+
+                    proxyAlive = IsEngineAlive(_proxyProcess);
                 }
 
-                if (_tunnelLayerBlocked)
-                {
-                    StopProcess(ref _tunnelProcess);
-                }
-
-                bool proxyAlive = IsEngineAlive(_proxyProcess);
-                bool engineEnabled = kernelActive || (!string.IsNullOrWhiteSpace(adaptedEngineArgs) && File.Exists(_enginePath));
+                bool engineEnabled = kernelActive || (!isXrayFrag && !string.IsNullOrWhiteSpace(adaptedEngineArgs) && File.Exists(_enginePath));
                 if (!proxyAlive)
                 {
+                    stepSw.Stop();
+                    _diag.RecordAttempt(strategy.Name, engineKind, stepSw.ElapsedMilliseconds, false, string.IsNullOrWhiteSpace(launchErr) ? "engine exited" : launchErr);
                     _socksRelay.BackendPort = 0;
                     await Task.Run(() =>
                     {
+                        _customProxy.Stop();
                         if (kernelActive)
                         {
                             StopProcess(ref _proxyProcess);
@@ -466,11 +499,21 @@ public partial class MainWindow : Window
                 }
 
                 var summary = await VerifyActiveTargetsAsync(selectedGames, selectedSocial, token);
+                stepSw.Stop();
 
                 if (_tunnelLayerBlocked && IsEngineAlive(_tunnelProcess))
                 {
                     StopProcess(ref _tunnelProcess);
                 }
+
+                _diag.RecordAttempt(
+                    strategy.Name,
+                    engineKind,
+                    stepSw.ElapsedMilliseconds,
+                    summary.AllPassed,
+                    summary.AllPassed
+                        ? $"passed {summary.PassedCount}/{summary.TotalCount} ({summary.LatencyMs}ms)"
+                        : $"passed {summary.PassedCount}/{summary.TotalCount}; {summary.FailureDetail}");
 
                 if (summary.AllPassed)
                 {
@@ -493,6 +536,7 @@ public partial class MainWindow : Window
                 _socksRelay.BackendPort = 0;
                 await Task.Run(() =>
                 {
+                    _customProxy.Stop();
                     if (kernelActive)
                     {
                         StopProcess(ref _proxyProcess);
@@ -513,25 +557,43 @@ public partial class MainWindow : Window
 
                 int bestPort = SocksRelayService.ReserveFreeLoopbackPort();
                 _socksRelay.BackendPort = bestPort;
-                if (kernelActive)
+                bool bestIsXray = bestPartialStrategy.XrayFragment != null;
+                bool proxyAlive;
+                if (bestIsXray)
                 {
-                    _kernelShield.UpdateProfile(bestPartialStrategy.KernelProfile);
-                    LaunchProxyOnly(bestPartialStrategy, bestPort);
-                    await WaitForPortAsync(bestPort, 450, token);
+                    StopProcess(ref _proxyProcess);
+                    if (kernelActive)
+                    {
+                        _kernelShield.UpdateProfile(bestPartialStrategy.KernelProfile);
+                    }
+                    string fragJson = SmartTunnelService.BuildFreedomFragmentXrayConfigJson(bestPartialStrategy.XrayFragment!, bestPort);
+                    var (xOk, _) = await _customProxy.StartRawConfigAsync(_coreDir, fragJson, bestPort, token);
+                    proxyAlive = xOk && _customProxy.IsRunning;
                 }
                 else
                 {
-                    LaunchEngines(bestPartialStrategy, bestPort, bestPartialEngineArgs);
-                    await Task.Delay(750, token);
+                    _customProxy.Stop();
+                    if (kernelActive)
+                    {
+                        _kernelShield.UpdateProfile(bestPartialStrategy.KernelProfile);
+                        LaunchProxyOnly(bestPartialStrategy, bestPort);
+                        await WaitForPortAsync(bestPort, 450, token);
+                    }
+                    else
+                    {
+                        LaunchEngines(bestPartialStrategy, bestPort, bestPartialEngineArgs);
+                        await Task.Delay(750, token);
+                    }
+
+                    if (_tunnelLayerBlocked)
+                    {
+                        StopProcess(ref _tunnelProcess);
+                    }
+
+                    proxyAlive = IsEngineAlive(_proxyProcess);
                 }
 
-                if (_tunnelLayerBlocked)
-                {
-                    StopProcess(ref _tunnelProcess);
-                }
-
-                bool proxyAlive = IsEngineAlive(_proxyProcess);
-                bool engineEnabled = kernelActive || (!string.IsNullOrWhiteSpace(bestPartialEngineArgs) && File.Exists(_enginePath));
+                bool engineEnabled = kernelActive || (!bestIsXray && !string.IsNullOrWhiteSpace(bestPartialEngineArgs) && File.Exists(_enginePath));
                 if (proxyAlive)
                 {
                     verified = true;
@@ -565,24 +627,26 @@ public partial class MainWindow : Window
                     latency = Math.Max(1, tLat);
                     _activeStrategyName = $"{activeIsp.ShortName} \u2022 {tLabel}";
                     warningDetail = null;
+                    _diag.SetSmartTunnel($"Failover OK: {tLabel} port={tPort} ({latency}ms)");
                     SettingsStore.SaveSettings(_settings);
                 }
                 else
                 {
+                    _diag.SetSmartTunnel($"Failover FAIL: {tErr}");
                     failureDetail = $"{failureDetail} ({tErr})";
                 }
             }
 
             token.ThrowIfCancellationRequested();
 
-            bool hasAlive = IsEngineAlive(_proxyProcess) || _smartTunnelProxy.IsRunning;
+            bool hasAlive = IsEngineAlive(_proxyProcess) || _customProxy.IsRunning || _smartTunnelProxy.IsRunning;
 
             if (verified && hasAlive)
             {
                 if (_settings.SmartHybridTunnelEnabled && !_smartTunnelProxy.IsRunning && (telegramSelected || aiOrSpotifySelected || (warningDetail != null && _settings.AutoFailoverToTunnel)))
                 {
                     SetUiConnectingState($"{activeIsp.ShortName} \u2022 WARP / Fallback");
-                    var (tOk, tPort, tLabel, _, _) = await SmartTunnelService.StartSmartTunnelAsync(
+                    var (tOk, tPort, tLabel, _, tErr) = await SmartTunnelService.StartSmartTunnelAsync(
                         _coreDir,
                         _settings,
                         activeIsp,
@@ -592,6 +656,7 @@ public partial class MainWindow : Window
                     if (tOk)
                     {
                         _socksRelay.SecondaryTunnelPort = tPort;
+                        _diag.SetSmartTunnel($"Hybrid OK: {tLabel} port={tPort}");
                         if (warningDetail != null && bestPartialSummary != null)
                         {
                             foreach (var app in selectedGames.Concat(selectedSocial))
@@ -609,14 +674,22 @@ public partial class MainWindow : Window
                         _activeStrategyName = $"{_activeStrategyName} + {tLabel}";
                         SettingsStore.SaveSettings(_settings);
                     }
+                    else
+                    {
+                        _diag.SetSmartTunnel($"Hybrid skipped: {tErr}");
+                    }
                 }
 
                 _isConnected = true;
-                if (IsEngineAlive(_proxyProcess))
+                if (IsEngineAlive(_proxyProcess) || _customProxy.IsRunning)
                 {
                     _settings.LastWorkingStrategyName = _activeStrategyName.Split(" + ")[0];
-                    AttachEngineExitWatcher(_proxyProcess!);
+                    if (IsEngineAlive(_proxyProcess))
+                    {
+                        AttachEngineExitWatcher(_proxyProcess!);
+                    }
                 }
+                _diag.SetStatus($"Connected ({latency}ms)", _activeStrategyName);
                 SettingsStore.SaveSettings(_settings);
 
                 if (IsEngineAlive(_tunnelProcess))
@@ -677,6 +750,7 @@ public partial class MainWindow : Window
             }
             else
             {
+                _diag.SetStatus($"Failed: {failureDetail}");
                 _socksRelay.BackendPort = 0;
                 _socksRelay.Stop();
                 await Task.Run(StopProcessesAndDriverSync);
@@ -685,16 +759,31 @@ public partial class MainWindow : Window
         }
         catch (OperationCanceledException)
         {
+            _diag.SetStatus("Cancelled");
             await StopTunnelAsync();
         }
         catch (Exception ex)
         {
+            _diag.SetStatus($"Error: {ex.Message}");
             _socksRelay.BackendPort = 0;
             _socksRelay.Stop();
             await Task.Run(StopProcessesAndDriverSync);
             SetUiFailedState(T($"خطا: {ex.Message}", $"Error: {ex.Message}"));
         }
     }
+
+    private string BuildTargetsLogSummary(IReadOnlyList<GameEntry> games, IReadOnlyList<GameEntry> social, int domainCount)
+    {
+        var parts = new List<string>();
+        if (_settings.DiscordEnabled) parts.Add("Discord");
+        if (games.Count > 0) parts.Add($"Games({games.Count}):{string.Join(",", games.Select(g => g.Name).Take(5))}");
+        if (social.Count > 0) parts.Add($"Social({social.Count}):{string.Join(",", social.Select(s => s.Name).Take(6))}");
+        parts.Add($"domains={domainCount}");
+        return string.Join(" | ", parts);
+    }
+
+    private string BuildDiagnosticLogText() =>
+        _diag.BuildReport(_dnsService, _socksRelay, _kernelShield, _settings.ProxyConfigs.Count);
 
     private async Task<TargetVerificationSummary> VerifyActiveTargetsAsync(
         IReadOnlyList<GameEntry> selectedGames,
@@ -1166,6 +1255,8 @@ public partial class MainWindow : Window
                 return;
             }
 
+            _diag.BeginSession("0.4.0", "Custom Config", $"autoSwitch={_settings.ProxyAutoSwitch} candidates={candidates.Count}", BuildTargetsLogSummary(selectedGames, selectedSocial, activeDomains.Count));
+
             string lastError = T("اتصال با هیچ‌کدام از کانفیگ‌ها برقرار نشد.", "Could not connect using the configured proxy.");
             ProxyConfigEntry? connectedEntry = null;
             long latency = 0;
@@ -1175,12 +1266,15 @@ public partial class MainWindow : Window
             {
                 token.ThrowIfCancellationRequested();
                 SetUiConnectingState(entry.Name);
+                var stepSw = Stopwatch.StartNew();
 
                 _customProxy.Stop();
                 _socksRelay.BackendPort = 0;
 
                 if (!ProxyUriParser.TryParse(entry.UriOrJson, out var parsed, out string parseErr) || parsed == null)
                 {
+                    stepSw.Stop();
+                    _diag.RecordAttempt(entry.Name, entry.ProtocolLabel, stepSw.ElapsedMilliseconds, false, parseErr);
                     lastError = $"{entry.Name}: {parseErr}";
                     _configTestResults[entry.Id] = (false, parseErr);
                     continue;
@@ -1193,6 +1287,8 @@ public partial class MainWindow : Window
                     var (ok, err) = await _customProxy.StartAsync(_coreDir, parsed, xrayPort, token);
                     if (!ok)
                     {
+                        stepSw.Stop();
+                        _diag.RecordAttempt(entry.Name, parsed.ProtocolLabel, stepSw.ElapsedMilliseconds, false, err);
                         lastError = $"{entry.Name}: {err}";
                         _configTestResults[entry.Id] = (false, err);
                         continue;
@@ -1225,6 +1321,8 @@ public partial class MainWindow : Window
                 {
                     (verOk, verLatency, verErr) = await _verifier.VerifyDiscordAsync(2, token);
                 }
+                stepSw.Stop();
+                _diag.RecordAttempt(entry.Name, parsed.ProtocolLabel, stepSw.ElapsedMilliseconds, verOk, verOk ? $"{verLatency}ms" : verErr);
                 if (verOk)
                 {
                     connectedEntry = entry;
@@ -1245,6 +1343,7 @@ public partial class MainWindow : Window
                 _isConnected = true;
                 _settings.ActiveProxyId = connectedEntry.Id;
                 _activeStrategyName = connectedEntry.Name;
+                _diag.SetStatus($"Connected ({latency}ms)", connectedEntry.Name);
                 SettingsStore.SaveSettings(_settings);
                 _ = usesXray;
                 SystemUtilities.EnablePacProxy(activeDomains);
@@ -1569,7 +1668,7 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.3.1",
+            Text = "Beshkan v0.4.0",
             Icon = LoadTrayIcon(),
             Visible = true
         };

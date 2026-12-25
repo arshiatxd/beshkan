@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.SpanStyle
@@ -68,6 +69,7 @@ fun ConnectScreen(
     val isConnected = uiState.phase == ConnectionPhase.CONNECTED
     val isConnecting = uiState.phase == ConnectionPhase.CONNECTING
     val isFailed = uiState.phase == ConnectionPhase.FAILED
+    val isLocked = isConnected || isConnecting
 
     val headline = when (uiState.phase) {
         ConnectionPhase.CONNECTED -> strings.connected
@@ -182,62 +184,107 @@ fun ConnectScreen(
             }
         }
 
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(10.dp))
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .alpha(if (isLocked) 0.55f else 1f)
+                .clip(RoundedCornerShape(20.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(16.dp))
-                .clickable(enabled = !isConnecting, onClick = onOpenIspPicker)
-                .padding(horizontal = 12.dp, vertical = 5.dp)
+                .border(1.2.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(20.dp))
+                .clickable(enabled = !isLocked, onClick = onOpenIspPicker)
+                .padding(horizontal = 14.dp, vertical = 7.dp)
         ) {
+            Box(
+                modifier = Modifier
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent)
+            )
+            Spacer(Modifier.width(7.dp))
             Text(
                 text = "${strings.ispLabel} ",
                 fontFamily = font,
-                fontSize = 11.5.sp,
+                fontSize = 12.sp,
                 color = colors.secondaryText
             )
             Text(
                 text = selectedIspLabel,
                 fontFamily = FontFamily.SansSerif,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
                 color = colors.accent
             )
-            Spacer(Modifier.width(4.dp))
-            ChevronDownIcon(color = colors.secondaryText, size = 14.dp)
+            Spacer(Modifier.width(6.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(20.dp)
+                    .clip(CircleShape)
+                    .background(colors.accent.copy(alpha = 0.12f))
+            ) {
+                ChevronDownIcon(color = colors.accent, size = 13.dp)
+            }
         }
 
-        Spacer(Modifier.height(16.dp))
+        if (isLocked) {
+            Spacer(Modifier.height(10.dp))
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.statusWarn.copy(alpha = 0.14f))
+                    .border(1.dp, colors.statusWarn.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = strings.lockedWhileConnected,
+                    fontFamily = font,
+                    fontSize = 11.5.sp,
+                    color = colors.statusWarn,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        Spacer(Modifier.height(14.dp))
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .alpha(if (isLocked) 0.58f else 1f)
+                .clip(RoundedCornerShape(14.dp))
                 .background(colors.surface)
-                .border(1.dp, colors.border, RoundedCornerShape(12.dp))
+                .border(1.2.dp, colors.border, RoundedCornerShape(14.dp))
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                DiscordIcon(size = 24.dp)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(colors.mainBg)
+                ) {
+                    DiscordIcon(size = 21.dp)
+                }
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = strings.discord,
-                    fontFamily = font,
-                    fontSize = 16.sp,
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.5.sp,
                     color = colors.primaryText,
                     modifier = Modifier.weight(1f)
                 )
                 Switch(
                     checked = discordEnabled,
                     onCheckedChange = onDiscordToggle,
-                    enabled = !isConnecting,
+                    enabled = !isLocked,
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
                         checkedTrackColor = colors.statusOk,
@@ -250,16 +297,20 @@ fun ConnectScreen(
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
 
             SelectorRow(
-                icon = { GamepadIcon(color = colors.accent, size = 22.dp) },
+                icon = { GamepadIcon(color = colors.accent, size = 20.dp) },
                 title = formatSummary(strings.games, selectedGames, strings.noneSelected),
+                badgeCount = selectedGames.size,
+                enabled = !isLocked,
                 onClick = onOpenGamesSelector
             )
 
             HorizontalDivider(thickness = 1.dp, color = colors.divider)
 
             SelectorRow(
-                icon = { GlobeIcon(color = colors.accent, size = 22.dp) },
+                icon = { GlobeIcon(color = colors.accent, size = 20.dp) },
                 title = formatSummary(strings.socialApi, selectedSocial, strings.noneSelected),
+                badgeCount = selectedSocial.size,
+                enabled = !isLocked,
                 onClick = onOpenSocialSelector
             )
         }
@@ -281,6 +332,8 @@ fun ConnectScreen(
 private fun SelectorRow(
     icon: @Composable () -> Unit,
     title: String,
+    badgeCount: Int,
+    enabled: Boolean,
     onClick: () -> Unit
 ) {
     val colors = LocalBeshkanColors.current
@@ -289,21 +342,56 @@ private fun SelectorRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        icon()
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(colors.accent.copy(alpha = 0.12f))
+        ) {
+            icon()
+        }
         Spacer(Modifier.width(12.dp))
         Text(
             text = title,
             fontFamily = font,
-            fontSize = 15.sp,
+            fontSize = 14.5.sp,
             color = colors.primaryText,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        ChevronDownIcon(color = colors.secondaryText, size = 18.dp)
+        if (badgeCount > 0) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(colors.statusOk.copy(alpha = 0.16f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "$badgeCount",
+                    fontFamily = FontFamily.SansSerif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp,
+                    color = colors.statusOk
+                )
+            }
+            Spacer(Modifier.width(6.dp))
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(colors.mainBg)
+                .border(1.dp, colors.border, CircleShape)
+        ) {
+            ChevronDownIcon(color = colors.secondaryText, size = 14.dp)
+        }
     }
 }
 
@@ -311,5 +399,5 @@ private fun formatSummary(label: String, items: List<ManagedAppEntry>, emptyText
     if (items.isEmpty()) return "$label: $emptyText"
     val preview = items.take(2).joinToString(", ") { it.name }
     val extra = if (items.size > 2) " +${items.size - 2}" else ""
-    return "$label (${items.size}): $preview$extra"
+    return "$label: $preview$extra"
 }

@@ -10,11 +10,13 @@ import android.net.Uri
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,13 +26,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,9 +51,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -55,10 +64,12 @@ import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
 import com.beshkan.app.data.BeshkanStore
 import com.beshkan.app.engine.DeviceAppScanner
+import com.beshkan.app.engine.IspProfile
 import com.beshkan.app.engine.IspProfileCatalog
 import com.beshkan.app.engine.MtprotoProxyItem
 import com.beshkan.app.engine.ProfileSyncCodec
 import com.beshkan.app.engine.ProxyFileImporter
+import com.beshkan.app.engine.ProxyPingEngine
 import com.beshkan.app.engine.SmartTunnelManager
 import com.beshkan.app.engine.UpdateInfo
 import com.beshkan.app.engine.UpdateService
@@ -71,7 +82,9 @@ import com.beshkan.app.model.ProxyConfigEntry
 import com.beshkan.app.model.ThemePalette
 import com.beshkan.app.service.BeshkanVpnService
 import com.beshkan.app.ui.BeshkanStrings
+import com.beshkan.app.ui.components.ActionPillButton
 import com.beshkan.app.ui.components.BoltIcon
+import com.beshkan.app.ui.components.CheckmarkIcon
 import com.beshkan.app.ui.components.ConfigIcon
 import com.beshkan.app.ui.components.GlobeIcon
 import com.beshkan.app.ui.components.MoreDotsIcon
@@ -82,6 +95,7 @@ import com.beshkan.app.ui.screens.AddAppModalOverlay
 import com.beshkan.app.ui.screens.AddConfigModalOverlay
 import com.beshkan.app.ui.screens.ConfigsScreen
 import com.beshkan.app.ui.screens.ConnectScreen
+import com.beshkan.app.ui.screens.LogViewerModalOverlay
 import com.beshkan.app.ui.screens.ManagedAppListScreen
 import com.beshkan.app.ui.screens.PrivacyModalOverlay
 import com.beshkan.app.ui.screens.QuickSelectOverlay
@@ -90,7 +104,9 @@ import com.beshkan.app.ui.screens.UpdateModalOverlay
 import com.beshkan.app.ui.theme.BeshkanTheme
 import com.beshkan.app.ui.theme.LocalBeshkanColors
 import com.beshkan.app.ui.theme.LocalBeshkanFont
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -104,26 +120,15 @@ class MainActivity : ComponentActivity() {
     private var onSettingsChangedCallback: ((AppSettings) -> Unit)? = null
     private var onSyncStatusCallback: ((String, Boolean) -> Unit)? = null
     private var onCameraPermissionCallback: ((Boolean) -> Unit)? = null
-    private var onConfigImportCallback: ((String, String?) -> Unit)? = null
+    private var onConfigImportCallback: ((String, String?, Boolean) -> Unit)? = null
+    private var onIncomingIntentCallback: ((Intent) -> Unit)? = null
     private var pendingExportJson: String = ""
 
     private val importConfigFileLauncher = registerForActivityResult(
         ActivityResultContracts.OpenDocument()
     ) { uri: Uri? ->
         if (uri != null) {
-            try {
-                val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-                val res = ProxyFileImporter.importBytes(bytes, uri.lastPathSegment)
-                if (res.isSuccess) {
-                    val entries = res.getOrThrow().entries
-                    val combined = entries.joinToString("\n") { it.uriOrJson }
-                    onConfigImportCallback?.invoke(combined, res.getOrThrow().sourceName)
-                } else {
-                    onConfigImportCallback?.invoke("__ERR__:" + (res.exceptionOrNull()?.message ?: "Invalid file"), null)
-                }
-            } catch (e: Exception) {
-                onConfigImportCallback?.invoke("__ERR__:" + (e.message ?: "Failed to read file"), null)
-            }
+            onIncomingIntentCallback?.invoke(Intent(Intent.ACTION_VIEW, uri))
         }
     }
 
@@ -189,6 +194,12 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        onIncomingIntentCallback?.invoke(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         store = BeshkanStore(this)
@@ -219,6 +230,7 @@ class MainActivity : ComponentActivity() {
             var showAddConfigModal by remember { mutableStateOf(false) }
             var showSyncModal by remember { mutableStateOf(false) }
             var showPrivacyModal by remember { mutableStateOf(false) }
+            var showLogModal by remember { mutableStateOf(false) }
             var showIspModal by remember { mutableStateOf(false) }
             var smartTunnelStatus by remember { mutableStateOf("") }
             var smartTunnelBusy by remember { mutableStateOf(false) }
@@ -227,6 +239,10 @@ class MainActivity : ComponentActivity() {
             var configTestingIds by remember { mutableStateOf<Set<String>>(emptySet()) }
             var configStatusText by remember { mutableStateOf("") }
             var configStatusErr by remember { mutableStateOf(false) }
+            var isPingingAll by remember { mutableStateOf(false) }
+            var pingCompleted by remember { mutableIntStateOf(0) }
+            var pingTotal by remember { mutableIntStateOf(0) }
+            var pingJob by remember { mutableStateOf<Job?>(null) }
 
             var gameScanStatus by remember { mutableStateOf("") }
             var socialScanStatus by remember { mutableStateOf("") }
@@ -246,6 +262,7 @@ class MainActivity : ComponentActivity() {
             var updateStatusText by remember { mutableStateOf("") }
 
             val uiState by BeshkanVpnService.uiState.collectAsState()
+            val isLocked = uiState.phase == ConnectionPhase.CONNECTED || uiState.phase == ConnectionPhase.CONNECTING
             val strings = remember(settings.language) { BeshkanStrings(settings.language.equals("en", ignoreCase = true)) }
 
             fun applySettings(next: AppSettings) {
@@ -271,47 +288,82 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            fun addConfigsFromText(raw: String, sourceLabel: String?) {
-                if (raw.startsWith("__ERR__:")) {
-                    configStatusText = raw.removePrefix("__ERR__:")
-                    configStatusErr = true
-                    return
-                }
-                val parsedRes = ProxyFileImporter.importText(raw, sourceLabel ?: "Pasted")
-                if (parsedRes.isFailure) {
-                    configStatusText = parsedRes.exceptionOrNull()?.message ?: "Invalid config"
-                    configStatusErr = true
-                    return
-                }
-                val existingUris = settings.proxyConfigs.map { it.uriOrJson.trim() }.toMutableSet()
-                val added = mutableListOf<ProxyConfigEntry>()
-                for (item in parsedRes.getOrThrow().entries) {
-                    val u = item.uriOrJson.trim()
-                    if (u.isEmpty() || !existingUris.add(u)) continue
-                    added.add(
-                        ProxyConfigEntry(
-                            id = "px-${UUID.randomUUID().toString().take(8)}",
-                            name = item.label.ifBlank { item.protocolLabel },
-                            protocolLabel = item.protocolLabel,
-                            uriOrJson = u
+            fun addConfigsAsync(raw: String, sourceLabel: String?, jumpToConfigs: Boolean) {
+                scope.launch {
+                    if (raw.startsWith("__ERR__:")) {
+                        configStatusText = raw.removePrefix("__ERR__:")
+                        configStatusErr = true
+                        if (jumpToConfigs) activeTab = 3
+                        return@launch
+                    }
+                    val parsedRes = withContext(Dispatchers.IO) {
+                        ProxyFileImporter.importText(raw, sourceLabel ?: "Pasted")
+                    }
+                    if (parsedRes.isFailure) {
+                        configStatusText = parsedRes.exceptionOrNull()?.message ?: "Invalid config"
+                        configStatusErr = true
+                        if (jumpToConfigs) activeTab = 3
+                        return@launch
+                    }
+                    val existingUris = settings.proxyConfigs.map { it.uriOrJson.trim() }.toMutableSet()
+                    val capacityLeft = (BeshkanStore.MAX_STORED_CONFIGS - settings.proxyConfigs.size).coerceAtLeast(0)
+                    val added = mutableListOf<ProxyConfigEntry>()
+                    var hitCap = false
+                    for (item in parsedRes.getOrThrow().entries) {
+                        val u = item.uriOrJson.trim()
+                        if (u.isEmpty() || !existingUris.add(u)) continue
+                        if (added.size >= capacityLeft) {
+                            hitCap = true
+                            break
+                        }
+                        added.add(
+                            ProxyConfigEntry(
+                                id = "px-${UUID.randomUUID().toString().take(8)}",
+                                name = item.label.ifBlank { item.protocolLabel },
+                                protocolLabel = item.protocolLabel,
+                                uriOrJson = u
+                            )
                         )
-                    )
-                }
-                if (added.isNotEmpty()) {
-                    val merged = settings.proxyConfigs + added
-                    val nextActive = settings.activeProxyId.ifBlank { added.first().id }
-                    applySettings(settings.copy(proxyConfigs = merged, activeProxyId = nextActive))
-                    configStatusText = "${added.size} ${strings.configAddedCount}"
-                    configStatusErr = false
+                    }
+                    if (added.isNotEmpty()) {
+                        val merged = settings.proxyConfigs + added
+                        val nextActive = settings.activeProxyId.ifBlank { added.first().id }
+                        applySettings(settings.copy(proxyConfigs = merged, activeProxyId = nextActive))
+                        configStatusText = if (hitCap) {
+                            "${added.size} ${strings.configAddedCount} (${strings.configCapReached})"
+                        } else {
+                            "${added.size} ${strings.configAddedCount}"
+                        }
+                        configStatusErr = false
+                    } else if (hitCap) {
+                        configStatusText = strings.configCapReached
+                        configStatusErr = true
+                    }
+                    if (jumpToConfigs) activeTab = 3
                 }
             }
-            onConfigImportCallback = { raw, src -> addConfigsFromText(raw, src) }
 
-            suspend fun rescanAll() {
+            fun processIncomingIntentAsync(incoming: Intent?) {
+                if (incoming == null) return
+                scope.launch {
+                    val extracted = withContext(Dispatchers.IO) {
+                        extractConfigsFromIntent(incoming)
+                    } ?: return@launch
+                    addConfigsAsync(extracted.first, extracted.second, jumpToConfigs = true)
+                }
+            }
+
+            onConfigImportCallback = { raw, src, jump -> addConfigsAsync(raw, src, jump) }
+            onIncomingIntentCallback = { inc -> processIncomingIntentAsync(inc) }
+
+            suspend fun rescanAll(
+                gamesCustom: List<ManagedAppEntry> = customGames,
+                socialCustom: List<ManagedAppEntry> = customSocial
+            ) {
                 val (g, s, all) = withContext(Dispatchers.IO) {
                     Triple(
-                        scanner.scanGames(customGames),
-                        scanner.scanSocialApps(customSocial),
+                        scanner.scanGames(gamesCustom),
+                        scanner.scanSocialApps(socialCustom),
                         scanner.listAllLaunchableApps()
                     )
                 }
@@ -322,11 +374,8 @@ class MainActivity : ComponentActivity() {
 
             LaunchedEffect(Unit) {
                 applySettings(settings)
-                rescanAll()
-                handleIncomingIntent(intent) { raw, src ->
-                    addConfigsFromText(raw, src)
-                    activeTab = 3
-                }
+                rescanAll(customGames, customSocial)
+                processIncomingIntentAsync(intent)
                 val found = updateService.checkForUpdate()
                 if (found != null) {
                     updateInfo = found
@@ -390,39 +439,62 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
+                                        .background(colors.titleBarText.copy(alpha = 0.12f))
                                         .clickable { showMenu = true }
                                 ) {
-                                    MoreDotsIcon(color = colors.titleBarText, size = 22.dp)
+                                    MoreDotsIcon(color = colors.titleBarText, size = 20.dp)
                                 }
                                 DropdownMenu(
                                     expanded = showMenu,
-                                    onDismissRequest = { showMenu = false }
+                                    onDismissRequest = { showMenu = false },
+                                    modifier = Modifier
+                                        .background(colors.surface)
+                                        .border(1.2.dp, colors.accent.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                                 ) {
                                     DropdownMenuItem(
-                                        text = { Text(strings.syncSection, fontFamily = font) },
+                                        text = {
+                                            Text(strings.syncSection, fontFamily = font, fontSize = 13.5.sp, color = colors.primaryText)
+                                        },
                                         onClick = {
                                             showMenu = false
                                             syncStatus = ""
                                             showSyncModal = true
                                         }
                                     )
+                                    HorizontalDivider(color = colors.divider)
                                     DropdownMenuItem(
-                                        text = { Text(strings.diagnosticsBtn, fontFamily = font) },
+                                        text = {
+                                            Text(strings.viewLogBtn, fontFamily = font, fontSize = 13.5.sp, color = colors.accent, fontWeight = FontWeight.SemiBold)
+                                        },
                                         onClick = {
                                             showMenu = false
-                                            copyToClipboard("Beshkan Diagnostics", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
-                                            settingsBanner = strings.diagnosticsCopied
+                                            showLogModal = true
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(strings.privacyBtn, fontFamily = font) },
+                                        text = {
+                                            Text(strings.diagnosticsBtn, fontFamily = font, fontSize = 13.5.sp, color = colors.primaryText)
+                                        },
+                                        onClick = {
+                                            showMenu = false
+                                            copyToClipboard("Beshkan Log", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
+                                            settingsBanner = strings.diagnosticsCopied
+                                        }
+                                    )
+                                    HorizontalDivider(color = colors.divider)
+                                    DropdownMenuItem(
+                                        text = {
+                                            Text(strings.privacyBtn, fontFamily = font, fontSize = 13.5.sp, color = colors.primaryText)
+                                        },
                                         onClick = {
                                             showMenu = false
                                             showPrivacyModal = true
                                         }
                                     )
                                     DropdownMenuItem(
-                                        text = { Text(strings.checkUpdateBtn, fontFamily = font) },
+                                        text = {
+                                            Text(strings.checkUpdateBtn, fontFamily = font, fontSize = 13.5.sp, color = colors.primaryText)
+                                        },
                                         onClick = {
                                             showMenu = false
                                             scope.launch {
@@ -463,10 +535,10 @@ class MainActivity : ComponentActivity() {
                                             if (prep != null) vpnPermissionLauncher.launch(prep) else startVpnConnect()
                                         }
                                     },
-                                    onDiscordToggle = { applySettings(settings.copy(discordEnabled = it)) },
-                                    onOpenIspPicker = { showIspModal = true },
-                                    onOpenGamesSelector = { showQuickGames = true },
-                                    onOpenSocialSelector = { showQuickSocial = true }
+                                    onDiscordToggle = { if (!isLocked) applySettings(settings.copy(discordEnabled = it)) },
+                                    onOpenIspPicker = { if (!isLocked) showIspModal = true },
+                                    onOpenGamesSelector = { if (!isLocked) showQuickGames = true },
+                                    onOpenSocialSelector = { if (!isLocked) showQuickSocial = true }
                                 )
                                 1 -> ManagedAppListScreen(
                                     strings = strings,
@@ -474,27 +546,32 @@ class MainActivity : ComponentActivity() {
                                     entries = games,
                                     selectedIds = selectedGameIds,
                                     scanStatus = gameScanStatus,
+                                    isLocked = isLocked,
                                     onToggleSelect = { id, sel ->
+                                        if (isLocked) return@ManagedAppListScreen
                                         val next = if (sel) (settings.selectedGameIds + id).distinct() else settings.selectedGameIds.filter { it != id }
                                         applySettings(settings.copy(selectedGameIds = next))
                                     },
                                     onSelectAll = {
+                                        if (isLocked) return@ManagedAppListScreen
                                         applySettings(settings.copy(selectedGameIds = games.filter { it.isInstalled }.map { it.id }.ifEmpty { games.map { it.id } }))
                                     },
-                                    onClearAll = { applySettings(settings.copy(selectedGameIds = emptyList())) },
+                                    onClearAll = { if (!isLocked) applySettings(settings.copy(selectedGameIds = emptyList())) },
                                     onScan = {
                                         scope.launch {
-                                            rescanAll()
+                                            rescanAll(customGames, customSocial)
                                             val count = games.count { it.isInstalled }
                                             gameScanStatus = "$count ${strings.gamesFound}"
                                         }
                                     },
-                                    onOpenAddModal = { showAddGameModal = true },
+                                    onOpenAddModal = { if (!isLocked) showAddGameModal = true },
                                     onDeleteCustom = { id ->
-                                        customGames = customGames.filter { it.id != id }
-                                        store.saveCustomEntries(customGames, isSocial = false)
+                                        if (isLocked) return@ManagedAppListScreen
+                                        val updatedCustom = customGames.filter { it.id != id }
+                                        customGames = updatedCustom
+                                        store.saveCustomEntries(updatedCustom, isSocial = false)
                                         applySettings(settings.copy(selectedGameIds = settings.selectedGameIds.filter { it != id }))
-                                        scope.launch { rescanAll() }
+                                        scope.launch { rescanAll(updatedCustom, customSocial) }
                                     }
                                 )
                                 2 -> ManagedAppListScreen(
@@ -503,25 +580,29 @@ class MainActivity : ComponentActivity() {
                                     entries = socialApps,
                                     selectedIds = selectedSocialIds,
                                     scanStatus = socialScanStatus,
+                                    isLocked = isLocked,
                                     onToggleSelect = { id, sel ->
+                                        if (isLocked) return@ManagedAppListScreen
                                         val next = if (sel) (settings.selectedSocialIds + id).distinct() else settings.selectedSocialIds.filter { it != id }
                                         applySettings(settings.copy(selectedSocialIds = next))
                                     },
-                                    onSelectAll = { applySettings(settings.copy(selectedSocialIds = socialApps.map { it.id })) },
-                                    onClearAll = { applySettings(settings.copy(selectedSocialIds = emptyList())) },
+                                    onSelectAll = { if (!isLocked) applySettings(settings.copy(selectedSocialIds = socialApps.map { it.id })) },
+                                    onClearAll = { if (!isLocked) applySettings(settings.copy(selectedSocialIds = emptyList())) },
                                     onScan = {
                                         scope.launch {
-                                            rescanAll()
+                                            rescanAll(customGames, customSocial)
                                             val count = socialApps.count { it.isInstalled }
                                             socialScanStatus = "$count ${strings.appsFound}"
                                         }
                                     },
-                                    onOpenAddModal = { showAddSocialModal = true },
+                                    onOpenAddModal = { if (!isLocked) showAddSocialModal = true },
                                     onDeleteCustom = { id ->
-                                        customSocial = customSocial.filter { it.id != id }
-                                        store.saveCustomEntries(customSocial, isSocial = true)
+                                        if (isLocked) return@ManagedAppListScreen
+                                        val updatedCustom = customSocial.filter { it.id != id }
+                                        customSocial = updatedCustom
+                                        store.saveCustomEntries(updatedCustom, isSocial = true)
                                         applySettings(settings.copy(selectedSocialIds = settings.selectedSocialIds.filter { it != id }))
-                                        scope.launch { rescanAll() }
+                                        scope.launch { rescanAll(customGames, updatedCustom) }
                                     }
                                 )
                                 3 -> ConfigsScreen(
@@ -540,11 +621,15 @@ class MainActivity : ComponentActivity() {
                                     testingIds = configTestingIds,
                                     statusText = configStatusText,
                                     statusIsError = configStatusErr,
-                                    onToggleCustomProxy = { applySettings(settings.copy(customProxyEnabled = it)) },
-                                    onToggleAutoSwitch = { applySettings(settings.copy(proxyAutoSwitch = it)) },
-                                    onToggleSmartHybrid = { applySettings(settings.copy(smartHybridTunnelEnabled = it)) },
-                                    onToggleAutoFailover = { applySettings(settings.copy(autoFailoverToTunnel = it)) },
-                                    onTogglePublicFallback = { applySettings(settings.copy(publicFallbackEnabled = it)) },
+                                    isLocked = isLocked,
+                                    isPingingAll = isPingingAll,
+                                    pingCompleted = pingCompleted,
+                                    pingTotal = pingTotal,
+                                    onToggleCustomProxy = { if (!isLocked) applySettings(settings.copy(customProxyEnabled = it)) },
+                                    onToggleAutoSwitch = { if (!isLocked) applySettings(settings.copy(proxyAutoSwitch = it)) },
+                                    onToggleSmartHybrid = { if (!isLocked) applySettings(settings.copy(smartHybridTunnelEnabled = it)) },
+                                    onToggleAutoFailover = { if (!isLocked) applySettings(settings.copy(autoFailoverToTunnel = it)) },
+                                    onTogglePublicFallback = { if (!isLocked) applySettings(settings.copy(publicFallbackEnabled = it)) },
                                     onScanWarp = {
                                         smartTunnelBusy = true
                                         smartTunnelStatus = if (strings.isEn) "Scanning clean WARP endpoints..." else "در حال اسکن IPهای تمیز WARP..."
@@ -555,7 +640,7 @@ class MainActivity : ComponentActivity() {
                                                 val map = settings.warpEndpointsByIsp.toMutableMap()
                                                 map[prof.id] = found.first().first
                                                 applySettings(settings.copy(warpEndpointsByIsp = map))
-                                                smartTunnelStatus = found.joinToString(" • ") { "${it.first} (${it.second}ms)" }
+                                                smartTunnelStatus = found.joinToString(" \u2022 ") { "${it.first} (${it.second}ms)" }
                                             } else {
                                                 smartTunnelStatus = if (strings.isEn) "No direct WARP reply; TCP-443 fallback ready." else "پاسخ مستقیمی از WARP نبود؛ فید TCP-443 آماده است."
                                             }
@@ -587,7 +672,7 @@ class MainActivity : ComponentActivity() {
                                             smartTunnelStatus = if (strings.isEn) "Link copied" else "لینک کپی شد"
                                         }
                                     },
-                                    onSelectActive = { id -> applySettings(settings.copy(activeProxyId = id)) },
+                                    onSelectActive = { id -> if (!isLocked) applySettings(settings.copy(activeProxyId = id)) },
                                     onTestConfig = { cfg ->
                                         configTestingIds = configTestingIds + cfg.id
                                         scope.launch {
@@ -597,13 +682,74 @@ class MainActivity : ComponentActivity() {
                                         }
                                     },
                                     onDeleteConfig = { id ->
+                                        if (isLocked) return@ConfigsScreen
                                         val rem = settings.proxyConfigs.filter { it.id != id }
                                         val nextActive = if (settings.activeProxyId == id) rem.firstOrNull()?.id.orEmpty() else settings.activeProxyId
                                         applySettings(settings.copy(proxyConfigs = rem, activeProxyId = nextActive))
                                     },
                                     onClearAll = {
+                                        if (isLocked) return@ConfigsScreen
                                         applySettings(settings.copy(proxyConfigs = emptyList(), activeProxyId = ""))
                                         configTestResults = emptyMap()
+                                    },
+                                    onPingAndSort = {
+                                        if (isPingingAll || settings.proxyConfigs.isEmpty()) return@ConfigsScreen
+                                        val snapshot = settings.proxyConfigs
+                                        isPingingAll = true
+                                        pingCompleted = 0
+                                        pingTotal = snapshot.size
+                                        pingJob = scope.launch {
+                                            try {
+                                                val pinged = ProxyPingEngine.pingAll(
+                                                    configs = snapshot,
+                                                    timeoutMs = 2000,
+                                                    maxConcurrency = 40,
+                                                    onProgress = { done, total ->
+                                                        pingCompleted = done
+                                                        pingTotal = total
+                                                    }
+                                                )
+                                                val sorted = ProxyPingEngine.sortByPing(pinged)
+                                                val aliveCount = sorted.count { (it.pingMs ?: -1L) > 0L }
+                                                val bestActive = sorted.firstOrNull { (it.pingMs ?: -1L) > 0L }?.id
+                                                    ?: settings.activeProxyId
+                                                applySettings(settings.copy(proxyConfigs = sorted, activeProxyId = bestActive))
+                                                configStatusText = if (strings.isEn) {
+                                                    "Pinged ${sorted.size}: $aliveCount alive, sorted fastest first"
+                                                } else {
+                                                    "پینگ ${sorted.size} کانفیگ کامل شد: $aliveCount سالم (مرتب‌شده بر اساس کمترین پینگ)"
+                                                }
+                                                configStatusErr = aliveCount == 0
+                                            } catch (_: CancellationException) {
+                                                configStatusText = if (strings.isEn) "Ping cancelled" else "پینگ متوقف شد"
+                                                configStatusErr = false
+                                            } finally {
+                                                isPingingAll = false
+                                                pingJob = null
+                                            }
+                                        }
+                                    },
+                                    onCancelPing = {
+                                        pingJob?.cancel()
+                                        pingJob = null
+                                        isPingingAll = false
+                                    },
+                                    onRemoveFailed = {
+                                        if (isLocked) return@ConfigsScreen
+                                        val kept = settings.proxyConfigs.filter { it.pingMs != -1L }
+                                        val removed = settings.proxyConfigs.size - kept.size
+                                        val nextActive = if (kept.any { it.id == settings.activeProxyId }) {
+                                            settings.activeProxyId
+                                        } else {
+                                            kept.firstOrNull()?.id.orEmpty()
+                                        }
+                                        applySettings(settings.copy(proxyConfigs = kept, activeProxyId = nextActive))
+                                        configStatusText = if (strings.isEn) {
+                                            "Removed $removed failed config(s)"
+                                        } else {
+                                            "$removed کانفیگ ناموفق حذف شد"
+                                        }
+                                        configStatusErr = false
                                     },
                                     onImportFile = { importConfigFileLauncher.launch(arrayOf("*/*")) },
                                     onOpenPasteModal = { showAddConfigModal = true }
@@ -612,11 +758,13 @@ class MainActivity : ComponentActivity() {
                                     strings = strings,
                                     settings = settings,
                                     statusBanner = settingsBanner,
+                                    isLocked = isLocked,
                                     onUpdateSettings = { applySettings(it) },
                                     onOpenSync = { syncStatus = ""; showSyncModal = true },
                                     onOpenPrivacy = { showPrivacyModal = true },
+                                    onOpenLog = { showLogModal = true },
                                     onCopyDiagnostics = {
-                                        copyToClipboard("Beshkan Diagnostics", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
+                                        copyToClipboard("Beshkan Log", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
                                         settingsBanner = strings.diagnosticsCopied
                                     },
                                     onCheckUpdate = {
@@ -651,7 +799,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    if (showIspModal) {
+                    if (showIspModal && !isLocked) {
                         IspPickerOverlay(
                             strings = strings,
                             selectedIspId = settings.selectedIspId,
@@ -664,7 +812,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (showQuickGames) {
+                    if (showQuickGames && !isLocked) {
                         QuickSelectOverlay(
                             strings = strings,
                             title = strings.games,
@@ -680,7 +828,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (showQuickSocial) {
+                    if (showQuickSocial && !isLocked) {
                         QuickSelectOverlay(
                             strings = strings,
                             title = strings.socialApi,
@@ -696,7 +844,7 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    if (showAddGameModal) {
+                    if (showAddGameModal && !isLocked) {
                         AddAppModalOverlay(
                             strings = strings,
                             isSocial = false,
@@ -714,10 +862,11 @@ class MainActivity : ComponentActivity() {
                                     iconKey = app.packageName,
                                     detectedGameEngine = app.gameEngine
                                 )
-                                customGames = customGames + entry
-                                store.saveCustomEntries(customGames, isSocial = false)
+                                val updatedCustom = customGames + entry
+                                customGames = updatedCustom
+                                store.saveCustomEntries(updatedCustom, isSocial = false)
                                 applySettings(settings.copy(selectedGameIds = (settings.selectedGameIds + entry.id).distinct()))
-                                scope.launch { rescanAll() }
+                                scope.launch { rescanAll(updatedCustom, customSocial) }
                             },
                             onAddCustomDomain = { name, domains ->
                                 val entry = ManagedAppEntry(
@@ -727,16 +876,17 @@ class MainActivity : ComponentActivity() {
                                     isCustom = true,
                                     isSocial = false
                                 )
-                                customGames = customGames + entry
-                                store.saveCustomEntries(customGames, isSocial = false)
+                                val updatedCustom = customGames + entry
+                                customGames = updatedCustom
+                                store.saveCustomEntries(updatedCustom, isSocial = false)
                                 applySettings(settings.copy(selectedGameIds = (settings.selectedGameIds + entry.id).distinct()))
-                                scope.launch { rescanAll() }
+                                scope.launch { rescanAll(updatedCustom, customSocial) }
                             },
                             onDismiss = { showAddGameModal = false }
                         )
                     }
 
-                    if (showAddSocialModal) {
+                    if (showAddSocialModal && !isLocked) {
                         AddAppModalOverlay(
                             strings = strings,
                             isSocial = true,
@@ -753,10 +903,11 @@ class MainActivity : ComponentActivity() {
                                     routeAllAppTraffic = true,
                                     iconKey = app.packageName
                                 )
-                                customSocial = customSocial + entry
-                                store.saveCustomEntries(customSocial, isSocial = true)
+                                val updatedCustom = customSocial + entry
+                                customSocial = updatedCustom
+                                store.saveCustomEntries(updatedCustom, isSocial = true)
                                 applySettings(settings.copy(selectedSocialIds = (settings.selectedSocialIds + entry.id).distinct()))
-                                scope.launch { rescanAll() }
+                                scope.launch { rescanAll(customGames, updatedCustom) }
                             },
                             onAddCustomDomain = { name, domains ->
                                 val entry = ManagedAppEntry(
@@ -766,10 +917,11 @@ class MainActivity : ComponentActivity() {
                                     isCustom = true,
                                     isSocial = true
                                 )
-                                customSocial = customSocial + entry
-                                store.saveCustomEntries(customSocial, isSocial = true)
+                                val updatedCustom = customSocial + entry
+                                customSocial = updatedCustom
+                                store.saveCustomEntries(updatedCustom, isSocial = true)
                                 applySettings(settings.copy(selectedSocialIds = (settings.selectedSocialIds + entry.id).distinct()))
-                                scope.launch { rescanAll() }
+                                scope.launch { rescanAll(customGames, updatedCustom) }
                             },
                             onDismiss = { showAddSocialModal = false }
                         )
@@ -778,7 +930,7 @@ class MainActivity : ComponentActivity() {
                     if (showAddConfigModal) {
                         AddConfigModalOverlay(
                             strings = strings,
-                            onAddText = { raw -> addConfigsFromText(raw, "Pasted") },
+                            onAddText = { raw -> addConfigsAsync(raw, "Pasted", jumpToConfigs = false) },
                             onDismiss = { showAddConfigModal = false }
                         )
                     }
@@ -810,6 +962,20 @@ class MainActivity : ComponentActivity() {
 
                     if (showPrivacyModal) {
                         PrivacyModalOverlay(strings = strings, onDismiss = { showPrivacyModal = false })
+                    }
+
+                    if (showLogModal) {
+                        val currentLog = BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME)
+                        LogViewerModalOverlay(
+                            strings = strings,
+                            logText = currentLog,
+                            onCopy = {
+                                copyToClipboard("Beshkan Log", currentLog)
+                                settingsBanner = strings.diagnosticsCopied
+                                showLogModal = false
+                            },
+                            onDismiss = { showLogModal = false }
+                        )
                     }
 
                     val activeUpdate = updateInfo
@@ -849,40 +1015,84 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleIncomingIntent(intent: Intent?, onFound: (String, String?) -> Unit) {
-        if (intent == null) return
-        when (intent.action) {
+    private fun extractConfigsFromIntent(intent: Intent): Pair<String, String?>? {
+        return when (intent.action) {
             Intent.ACTION_SEND -> {
                 val text = intent.getStringExtra(Intent.EXTRA_TEXT)
-                if (!text.isNullOrBlank()) {
-                    onFound(text, "Shared text")
-                } else {
-                    @Suppress("DEPRECATION")
-                    val uri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
-                    if (uri != null) readUriForConfig(uri, onFound)
+                @Suppress("DEPRECATION")
+                val streamUri = intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+                val clipUri = intent.clipData?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+                val uri = streamUri ?: clipUri
+                when {
+                    uri != null -> readUriForConfig(uri)
+                    !text.isNullOrBlank() -> text to "Shared text"
+                    else -> null
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val uris = linkedSetOf<Uri>()
+                @Suppress("DEPRECATION")
+                intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM)?.let { uris.addAll(it) }
+                intent.clipData?.let { cd ->
+                    for (i in 0 until cd.itemCount) {
+                        cd.getItemAt(i)?.uri?.let { uris.add(it) }
+                    }
+                }
+                val combined = mutableListOf<String>()
+                var lastErr: String? = null
+                for (u in uris) {
+                    val res = readUriForConfig(u) ?: continue
+                    if (res.first.startsWith("__ERR__:")) {
+                        lastErr = res.first
+                    } else {
+                        combined.add(res.first)
+                    }
+                }
+                when {
+                    combined.isNotEmpty() -> combined.joinToString("\n") to "Shared files"
+                    lastErr != null -> lastErr to null
+                    else -> null
                 }
             }
             Intent.ACTION_VIEW -> {
-                val uri = intent.data ?: return
+                val uri = intent.data ?: return null
                 val scheme = uri.scheme?.lowercase()
-                if (scheme in setOf("vless", "vmess", "trojan", "ss")) {
-                    onFound(uri.toString(), "Link")
+                if (scheme in setOf("vless", "vmess", "trojan", "ss", "socks5", "socks", "hysteria2", "hy2", "tuic", "wireguard", "wg")) {
+                    uri.toString() to "Link"
                 } else {
-                    readUriForConfig(uri, onFound)
+                    readUriForConfig(uri)
                 }
             }
+            else -> null
         }
     }
 
-    private fun readUriForConfig(uri: Uri, onFound: (String, String?) -> Unit) {
-        try {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return
-            val res = ProxyFileImporter.importBytes(bytes, uri.lastPathSegment)
+    private fun queryDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) cursor.getString(idx)?.takeIf { it.isNotBlank() } else null
+                } else null
+            } ?: uri.lastPathSegment
+        } catch (_: Exception) {
+            uri.lastPathSegment
+        }
+    }
+
+    private fun readUriForConfig(uri: Uri): Pair<String, String?>? {
+        return try {
+            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+            val name = queryDisplayName(uri)
+            val res = ProxyFileImporter.importBytes(bytes, name)
             if (res.isSuccess) {
                 val data = res.getOrThrow()
-                onFound(data.entries.joinToString("\n") { it.uriOrJson }, data.sourceName)
+                data.entries.joinToString("\n") { it.uriOrJson } to data.sourceName
+            } else {
+                ("__ERR__:" + (res.exceptionOrNull()?.message ?: "Invalid file")) to null
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            ("__ERR__:" + (e.message ?: "Failed to read file")) to null
         }
     }
 
@@ -947,7 +1157,7 @@ private fun BottomNavItem(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit
+    icon: @Composable (Color) -> Unit
 ) {
     val colors = LocalBeshkanColors.current
     val font = LocalBeshkanFont.current
@@ -965,7 +1175,7 @@ private fun BottomNavItem(
                 .width(46.dp)
                 .height(30.dp)
                 .clip(RoundedCornerShape(15.dp))
-                .background(if (selected) colors.navSelectedBg else androidx.compose.ui.graphics.Color.Transparent)
+                .background(if (selected) colors.navSelectedBg else Color.Transparent)
         ) {
             icon(tint)
         }
@@ -990,55 +1200,115 @@ private fun IspPickerOverlay(
 ) {
     val colors = LocalBeshkanColors.current
     val font = LocalBeshkanFont.current
+
+    val grouped = remember {
+        listOf(
+            "auto" to IspProfileCatalog.profiles.filter { it.categoryTag == "auto" },
+            "home" to IspProfileCatalog.profiles.filter { it.categoryTag == "home" },
+            "mobile" to IspProfileCatalog.profiles.filter { it.categoryTag == "mobile" },
+            "tdlte" to IspProfileCatalog.profiles.filter { it.categoryTag == "tdlte" }
+        ).filter { it.second.isNotEmpty() }
+    }
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.55f))
+            .background(Color.Black.copy(alpha = 0.58f))
             .clickable(onClick = onDismiss)
-            .padding(20.dp)
+            .padding(18.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(max = 560.dp)
+                .clip(RoundedCornerShape(16.dp))
                 .background(colors.mainBg)
+                .border(1.5.dp, colors.accent.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
                 .clickable(enabled = false) {}
-                .padding(16.dp)
         ) {
-            Text(strings.ispPickerTitle, fontFamily = font, fontWeight = FontWeight.Bold, fontSize = 16.sp, color = colors.accent)
-            Spacer(Modifier.height(10.dp))
-            IspProfileCatalog.profiles.forEach { prof ->
-                val active = prof.id.equals(selectedIspId, ignoreCase = true)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 3.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (active) colors.navSelectedBg else colors.surface)
-                        .clickable { onSelect(prof.id) }
-                        .padding(horizontal = 12.dp, vertical = 9.dp)
-                ) {
-                    Text(
-                        text = if (strings.isEn) prof.nameEn else prof.nameFa,
-                        fontFamily = font,
-                        fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.5.sp,
-                        color = if (active) colors.accent else colors.primaryText
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            Box(
-                contentAlignment = Alignment.Center,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(colors.surface)
-                    .clickable(onClick = onDismiss)
-                    .padding(vertical = 8.dp)
+                    .background(colors.titleBar)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
-                Text(strings.close, fontFamily = font, fontSize = 13.sp, color = colors.primaryText)
+                Text(
+                    text = strings.ispPickerTitle,
+                    fontFamily = font,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    color = colors.titleBarText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
+            ) {
+                grouped.forEach { (cat, list) ->
+                    val catTitle = when (cat) {
+                        "auto" -> strings.ispCatAuto
+                        "mobile" -> strings.ispCatMobile
+                        "tdlte" -> strings.ispCatTdlte
+                        else -> strings.ispCatHome
+                    }
+                    item(key = "cat-$cat") {
+                        Text(
+                            text = catTitle,
+                            fontFamily = font,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            color = colors.accent,
+                            modifier = Modifier.padding(top = 6.dp, bottom = 2.dp, start = 4.dp)
+                        )
+                    }
+                    items(list, key = { it.id }) { prof: IspProfile ->
+                        val active = prof.id.equals(selectedIspId, ignoreCase = true)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) colors.navSelectedBg else colors.surface)
+                                .border(
+                                    width = if (active) 1.5.dp else 1.dp,
+                                    color = if (active) colors.accent else colors.border,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSelect(prof.id) }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = if (strings.isEn) prof.nameEn else prof.nameFa,
+                                fontFamily = font,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                fontSize = 13.5.sp,
+                                color = if (active) colors.accent else colors.primaryText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (active) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.accent.copy(alpha = 0.16f))
+                                ) {
+                                    CheckmarkIcon(colors.accent, 13.dp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                ActionPillButton(strings.close, onClick = onDismiss, modifier = Modifier.fillMaxWidth())
             }
         }
     }

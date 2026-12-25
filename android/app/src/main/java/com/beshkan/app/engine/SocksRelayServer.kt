@@ -37,7 +37,9 @@ class SocksRelayServer(
     stunDecoy: ByteArray,
     dtlsDecoy: ByteArray,
     private val socketProtector: ((Socket) -> Unit)? = null,
-    private val datagramProtector: ((DatagramSocket) -> Unit)? = null
+    private val datagramProtector: ((DatagramSocket) -> Unit)? = null,
+    private val discordEnabledProvider: () -> Boolean = { true },
+    private val customDomainsProvider: () -> Set<String> = { emptySet() }
 ) {
     enum class UpstreamMode {
         BYEDPI,
@@ -228,7 +230,8 @@ class SocksRelayServer(
         val bp = if (cfg.mode == UpstreamMode.BYEDPI) cfg.port else 0
 
         if (atyp == 0x03 && domain != null) {
-            if (BypassCatalog.isExcludedDirectDomain(domain)) {
+            val isExplicitCustom = isExplicitCustomDomain(domain)
+            if (!isExplicitCustom && BypassCatalog.isExcludedDirectDomain(domain)) {
                 val direct = connectDirect(domain, port)
                 if (direct != null) {
                     directConnections.incrementAndGet()
@@ -353,7 +356,7 @@ class SocksRelayServer(
         }
 
         val secIpPort = secondaryTunnelPort.get()
-        if (cfg.mode == UpstreamMode.BYEDPI && secIpPort > 0 && isTelegramDcIp(targetIp)) {
+        if (cfg.mode == UpstreamMode.BYEDPI && secIpPort > 0 && (telegramActiveProvider() || cfg.routeAllThroughUpstream) && isTelegramDcIp(targetIp)) {
             val secUp = connectCustomSocks5("127.0.0.1", secIpPort, null, null, buildIpRequest(atyp, rawAddr, port))
             if (secUp != null) {
                 proxiedConnections.incrementAndGet()
@@ -423,7 +426,7 @@ class SocksRelayServer(
             extractTlsSni(peek, peekLen) ?: extractHttpHost(peek, peekLen)
         } else null
 
-        if (sniffedHost != null && BypassCatalog.isExcludedDirectDomain(sniffedHost)) {
+        if (sniffedHost != null && !isExplicitCustomDomain(sniffedHost) && BypassCatalog.isExcludedDirectDomain(sniffedHost)) {
             val direct = connectDirectIp(targetIp, port)
             if (direct != null) {
                 directConnections.incrementAndGet()
@@ -438,32 +441,90 @@ class SocksRelayServer(
             return
         }
 
-        if (sniffedHost != null && shouldUseByeDpi(sniffedHost, targetIp) && bp > 0) {
-            val candidates = dnsService.resolveIPv4Candidates(sniffedHost, bp).take(2)
-            for (ip in candidates) {
-                if (dnsService.isKnownAntiSanctionProxyIp(ip)) {
-                    val direct = connectDirectIp(ip, port)
-                    if (direct != null) {
-                        directConnections.incrementAndGet()
-                        direct.use {
+        if (sniffedHost != null && (cfg.routeAllThroughUpstream || shouldUseByeDpi(sniffedHost, targetIp))) {
+            if (cfg.mode != UpstreamMode.BYEDPI && cfg.port > 0) {
+                val up = if (cfg.mode == UpstreamMode.SOCKS5) {
+                    connectCustomSocks5(cfg.host, cfg.port, cfg.username, cfg.password, buildDomainRequest(sniffedHost, port))
+                        ?: connectCustomSocks5(cfg.host, cfg.port, cfg.username, cfg.password, buildIpRequest(atyp, rawAddr, port))
+                } else {
+                    connectHttpProxy(cfg.host, cfg.port, cfg.username, cfg.password, sniffedHost, port)
+                }
+                if (up != null) {
+                    proxiedConnections.incrementAndGet()
+                    up.use {
+                        if (peekLen > 0) {
                             it.getOutputStream().write(peek, 0, peekLen)
                             it.getOutputStream().flush()
-                            relayBidirectional(client, clientIn, clientOut, it)
                         }
-                        return
+                        relayBidirectional(client, clientIn, clientOut, it)
                     }
+                    return
                 }
             }
-            val up = connectViaByeDpi(bp, buildIpRequest(atyp, rawAddr, port))
-                ?: candidates.firstOrNull()?.let { connectViaByeDpi(bp, buildIpRequest(0x01, it.address, port)) }
-            if (up != null) {
-                proxiedConnections.incrementAndGet()
-                up.use {
-                    it.getOutputStream().write(peek, 0, peekLen)
-                    it.getOutputStream().flush()
-                    relayBidirectional(client, clientIn, clientOut, it)
+
+            if (cfg.mode == UpstreamMode.BYEDPI && secIpPort > 0 && (bp <= 0 || requiresUnlimitedTunnel(sniffedHost, targetIp) || isFailoverHost(sniffedHost))) {
+                val secUp = connectCustomSocks5("127.0.0.1", secIpPort, null, null, buildDomainRequest(sniffedHost, port))
+                if (secUp != null) {
+                    proxiedConnections.incrementAndGet()
+                    secUp.use {
+                        if (peekLen > 0) {
+                            it.getOutputStream().write(peek, 0, peekLen)
+                            it.getOutputStream().flush()
+                        }
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
                 }
-                return
+            }
+
+            if (bp > 0) {
+                val candidates = dnsService.resolveIPv4Candidates(sniffedHost, bp).take(2)
+                for (ip in candidates) {
+                    if (dnsService.isKnownAntiSanctionProxyIp(ip)) {
+                        val direct = connectDirectIp(ip, port)
+                        if (direct != null) {
+                            directConnections.incrementAndGet()
+                            direct.use {
+                                if (peekLen > 0) {
+                                    it.getOutputStream().write(peek, 0, peekLen)
+                                    it.getOutputStream().flush()
+                                }
+                                relayBidirectional(client, clientIn, clientOut, it)
+                            }
+                            return
+                        }
+                    }
+                }
+                val up = connectViaByeDpi(bp, buildIpRequest(atyp, rawAddr, port))
+                    ?: candidates.firstOrNull()?.let { connectViaByeDpi(bp, buildIpRequest(0x01, it.address, port)) }
+                    ?: connectViaByeDpi(bp, buildDomainRequest(sniffedHost, port))
+                if (up != null) {
+                    proxiedConnections.incrementAndGet()
+                    up.use {
+                        if (peekLen > 0) {
+                            it.getOutputStream().write(peek, 0, peekLen)
+                            it.getOutputStream().flush()
+                        }
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
+                }
+            }
+
+            if (cfg.mode == UpstreamMode.BYEDPI && secIpPort > 0 && autoFailoverToSecondary.get()) {
+                val secUp = connectCustomSocks5("127.0.0.1", secIpPort, null, null, buildDomainRequest(sniffedHost, port))
+                if (secUp != null) {
+                    markHostForTunnelFailover(sniffedHost)
+                    proxiedConnections.incrementAndGet()
+                    secUp.use {
+                        if (peekLen > 0) {
+                            it.getOutputStream().write(peek, 0, peekLen)
+                            it.getOutputStream().flush()
+                        }
+                        relayBidirectional(client, clientIn, clientOut, it)
+                    }
+                    return
+                }
             }
         }
 
@@ -554,15 +615,22 @@ class SocksRelayServer(
         }
     }
 
+    private fun isExplicitCustomDomain(domain: String): Boolean {
+        val custom = customDomainsProvider()
+        if (custom.isEmpty()) return false
+        return CleanDnsService.matchesAny(domain, custom)
+    }
+
     private fun shouldUseByeDpi(domain: String?, ip: InetAddress?): Boolean {
         if (domain != null) {
+            if (isExplicitCustomDomain(domain)) return true
             if (BypassCatalog.isExcludedDirectDomain(domain)) return false
-            if (CleanDnsService.isDiscordManagedDomain(domain)) return true
+            if (discordEnabledProvider() && CleanDnsService.isDiscordManagedDomain(domain)) return true
             if (CleanDnsService.matchesAny(domain, activeDomainsProvider())) return true
             return routeUnknownNonIrProvider()
         }
         if (ip != null) {
-            if (CleanDnsService.isKnownDiscordEdgeIp(ip)) return true
+            if (discordEnabledProvider() && CleanDnsService.isKnownDiscordEdgeIp(ip)) return true
             if (telegramActiveProvider() && CleanDnsService.isTelegramDcIp(ip)) return true
         }
         return false

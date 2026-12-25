@@ -1044,9 +1044,14 @@ public sealed class KernelShieldService : IDisposable
         }
 
         var segments = ComputeSplitSegments(payloadLen, sniOffset, sniLength, profile.Mode);
+        bool paced = profile.Mode == KernelDesyncMode.TimedMicroSplit;
         bool anySent = false;
         for (int i = 0; i < segments.Count; i++)
         {
+            if (paced && i > 0)
+            {
+                Thread.Sleep(4);
+            }
             var seg = segments[i];
             bool isFinal = seg.Offset + seg.Length == payloadLen;
             bool ok = SendTcpFrame(handle, send, calcChecksums, packet, ipVersion, ipHdrLen, tcpHdrLen,
@@ -1222,6 +1227,18 @@ public sealed class KernelShieldService : IDisposable
             int cut = Math.Clamp(sniOffset + 1, 1, payloadLength - 1);
             list.Add((0, cut));
             list.Add((cut, payloadLength - cut));
+            return list;
+        }
+
+        if (mode == KernelDesyncMode.TimedMicroSplit && payloadLength >= 8)
+        {
+            int c1 = Math.Clamp(sniOffset + 1, 1, payloadLength - 4);
+            int c2 = Math.Clamp(c1 + 2, c1 + 1, payloadLength - 3);
+            int c3 = Math.Clamp(sniOffset + Math.Max(4, sniLength / 2), c2 + 1, payloadLength - 1);
+            list.Add((0, c1));
+            list.Add((c1, c2 - c1));
+            list.Add((c2, c3 - c2));
+            list.Add((c3, payloadLength - c3));
             return list;
         }
 

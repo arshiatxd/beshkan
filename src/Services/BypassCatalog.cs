@@ -96,6 +96,65 @@ public static class BypassCatalog
         },
         new()
         {
+            Name = "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+            Description = "تکه‌سازی زمان‌دار TLS ClientHello بدون نیاز به سرور VPN، ویژه صبانت، فیبر و ADSL",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = string.Empty,
+            KernelProfile = new(KernelDesyncMode.TimedMicroSplit, "www.arvancloud.ir", 5, true),
+            XrayFragment = new("tlshello", "10-20", "10-20")
+        },
+        new()
+        {
+            Name = "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
+            Description = "بهینه‌شده برای DPI صبانت، رسپینا و فیبر با TLS-Minor و تفکیک خودکار -L 3",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 3 -m 1 -r 1+s -s 1:3:2+s -M h,d -A torst,redirect,ssl_err -r 3+s -s 1+s -d 2+s -M h,d -A torst,redirect,ssl_err -m 1 -r 1+s -q 1+s -M h,d",
+            KernelProfile = new(KernelDesyncMode.TimedMicroSplit, "www.arvancloud.ir", 5, true)
+        },
+        new()
+        {
+            Name = "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+            Description = "تکه‌سازی ۲ تا ۵ بایتی با فاصله زمانی بدون VPN برای شکست DPIهای هوشمند خانگی و همراه",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = string.Empty,
+            KernelProfile = new(KernelDesyncMode.TimedMicroSplit, "www.aparat.com", 4, true),
+            XrayFragment = new("1-3", "2-5", "2-6")
+        },
+        new()
+        {
+            Name = "فراگمنت آهسته Xray (SabaNet / TIC Strict)",
+            Description = "تکه‌سازی آهسته با تاخیر ۱۵ تا ۳۰ میلی‌ثانیه ویژه محدودیت شدید صبانت و زیرساخت",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = string.Empty,
+            KernelProfile = new(KernelDesyncMode.TimedMicroSplit, "www.digikala.com", 5, true),
+            XrayFragment = new("tlshello", "5-12", "15-30")
+        },
+        new()
+        {
+            Name = "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
+            Description = "تفکیک رکورد ۳+s و جعل SNI دیجی‌کالا با -Q orig برای پیشگامان، فن‌آوا و فیبر",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 3 -r 3+s -s 1:4:4+s -M h,d -A torst,redirect,ssl_err -r 1+s -f -1+s -t 5 -Q orig -n www.digikala.com -s 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -d 1+s -o 1 -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeDomesticTtlSplit, "www.digikala.com", 5, true)
+        },
+        new()
+        {
+            Name = "ADSL و رسپینا (Respina / Afranet / DisOOB)",
+            Description = "ترکیب DisOOB، تفکیک چندبخشی و OOB خودتطبیق ویژه رسپینا، افرانت و ADSL",
+            EngineArguments = "-5 --wrong-chksum --reverse-frag -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 2 -L 3 -r 1+s -q 1+s -M h,d -A torst,redirect,ssl_err -r 1+s -s 1:2:6+s -d 2+s -M h,d -A torst,redirect,ssl_err -r 1+s -o 1 -e a -M h,d",
+            KernelProfile = new(KernelDesyncMode.FakeBadSumDisorder, "www.snapp.ir", 5, true)
+        },
+        new()
+        {
+            Name = "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
+            Description = "ترکیب TLS-Minor، تفکیک ریز ۲ بایتی و DisOOB ویژه سیم‌کارت و مودم‌های TD-LTE",
+            EngineArguments = "-f 2 -e 2 --native-frag --frag-by-sni -q --port 2053 --port 2083 --port 2087 --port 2096 --port 8443 --blacklist active-list.txt",
+            ProxyArguments = "-I 0.0.0.0 -K t,h -T 1 -L 3 -m 1 -r 1+s -s 1:2:8+s -M h,d -A torst,ssl_err -r 1+s -q 1+s -M h,d -A torst,ssl_err -r 1+s -f -1+s -t 3 -Q orig -n www.aparat.com -s 1+s -M h,d",
+            KernelProfile = new(KernelDesyncMode.TimedMicroSplit, "www.aparat.com", 3, true)
+        },
+        new()
+        {
             Name = "پروکسی خالص (بدون درایور - Multi-Split)",
             Description = "حالت پشتیبان صرفاً پروکسی برای مرورگر و اپ‌های سازگار در صورت مشغول بودن درایور",
             EngineArguments = string.Empty,

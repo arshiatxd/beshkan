@@ -15,7 +15,8 @@ public sealed record ImportedProxyResult(IReadOnlyList<ImportedProxyEntry> Entri
 
 public static class ProxyFileImporter
 {
-    public const int MaxFileBytes = 2 * 1024 * 1024;
+    public const int MaxFileBytes = 16 * 1024 * 1024;
+    public const int MaxImportedEntries = 5000;
 
     private const string NpvtLockedMessage =
         "Encrypted .npvt files are locked to NapsternetV and cannot be read by other apps. Export or import an unlocked .json, .txt, .yaml, .sub file, or a vless:// / vmess:// / trojan:// / ss:// link.";
@@ -34,10 +35,13 @@ public static class ProxyFileImporter
     private static readonly HashSet<string> SingboxProxyTypes = new(StringComparer.OrdinalIgnoreCase) { "vless", "vmess", "trojan", "shadowsocks", "socks", "http" };
     private static readonly HashSet<string> NonProxyXrayProtocols = new(StringComparer.OrdinalIgnoreCase) { "freedom", "blackhole", "dns", "loopback" };
 
-    private static readonly Regex ProxyUriRegex = new(@"\b(?:vless|vmess|trojan|ss|socks5|socks)://[^\s<>""'`]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex HttpUriRegex = new(@"\bhttps?://[^\s<>""'`]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex ProxyUriRegex = new(@"(?<![A-Za-z0-9+.-])(?:vless|vmess|trojan|ss|socks5h|socks5|socks)://[^\s<>""'`]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex HttpUriRegex = new(@"(?<![A-Za-z0-9+.-])https?://[^\s<>""'`]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static readonly Regex Base64CharsRegex = new(@"^[A-Za-z0-9+/=_-]+$", RegexOptions.Compiled);
+    private static readonly Regex EmbeddedBase64Regex = new(@"(?<![A-Za-z0-9+/=_-])[A-Za-z0-9+/_-]{32,}={0,2}(?![A-Za-z0-9+/=_-])", RegexOptions.Compiled);
+    private static readonly Regex CodeFenceRegex = new(@"```(?:[A-Za-z0-9_-]+)?\s*([\s\S]*?)```", RegexOptions.Compiled);
     private static readonly Regex ProxiesHeaderRegex = new(@"^\s*proxies\s*:", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.Compiled);
+    private static readonly Regex EncodedSchemeTokenRegex = new(@"[^\s<>""'`]*%3A%2F%2F[^\s<>""'`]+", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
     public static bool TryImportFile(string filePath, out ImportedProxyResult? result, out string error)
     {
@@ -60,7 +64,7 @@ public static class ProxyFileImporter
             }
             if (info.Length > MaxFileBytes)
             {
-                error = "File is too large (max 2 MB).";
+                error = "File is too large (max 16 MB).";
                 return false;
             }
 
@@ -95,7 +99,7 @@ public static class ProxyFileImporter
         }
         if (bytes.Length > MaxFileBytes)
         {
-            error = "File is too large (max 2 MB).";
+            error = "File is too large (max 16 MB).";
             return false;
         }
 
@@ -120,7 +124,7 @@ public static class ProxyFileImporter
             return false;
         }
 
-        string decoded = Encoding.UTF8.GetString(effectiveBytes).TrimStart('\uFEFF').Trim();
+        string decoded = NormalizeMessyText(Encoding.UTF8.GetString(effectiveBytes));
         return TryParseTextInternal(decoded, sourceLabel, ext, base64Depth: 2, out result, out error);
     }
 
@@ -129,7 +133,7 @@ public static class ProxyFileImporter
         result = null;
         error = string.Empty;
         string sourceLabel = string.IsNullOrWhiteSpace(sourceName) ? "Shared text" : sourceName.Trim();
-        string text = (rawText ?? string.Empty).TrimStart('\uFEFF').Trim();
+        string text = NormalizeMessyText(rawText ?? string.Empty);
         if (text.Length == 0)
         {
             error = "No proxy text found.";
@@ -137,10 +141,33 @@ public static class ProxyFileImporter
         }
         if (Encoding.UTF8.GetByteCount(text) > MaxFileBytes)
         {
-            error = "Text is too large (max 2 MB).";
+            error = "Text is too large (max 16 MB).";
             return false;
         }
         return TryParseTextInternal(text, sourceLabel, ExtractExtension(sourceLabel), base64Depth: 2, out result, out error);
+    }
+
+    private static string NormalizeMessyText(string raw)
+    {
+        if (string.IsNullOrEmpty(raw)) return string.Empty;
+        var sb = new StringBuilder(raw.Length);
+        foreach (char ch in raw)
+        {
+            if (ch is '\uFEFF' or '\u200B' or '\u200C' or '\u200D' or '\u200E' or '\u200F'
+                or '\u2060' or '\u00AD'
+                or (>= '\u202A' and <= '\u202E')
+                or (>= '\u2066' and <= '\u2069'))
+            {
+                continue;
+            }
+            sb.Append(ch);
+        }
+        string cleaned = sb.ToString();
+        if (cleaned.Contains("&amp;", StringComparison.OrdinalIgnoreCase))
+        {
+            cleaned = cleaned.Replace("&amp;", "&", StringComparison.OrdinalIgnoreCase);
+        }
+        return cleaned.Trim();
     }
 
     private static bool TryParseTextInternal(
@@ -160,54 +187,92 @@ public static class ProxyFileImporter
             return false;
         }
 
-        if (text.StartsWith('{') || text.StartsWith('['))
-        {
-            var jsonEntries = ParseJsonEntries(text);
-            if (jsonEntries.Count > 0)
-            {
-                result = new ImportedProxyResult(jsonEntries, sourceLabel);
-                return true;
-            }
-        }
+        var collected = new List<ImportedProxyEntry>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
-        var directUris = ExtractUriEntries(text);
-        if (directUris.Count > 0)
+        void AppendUnique(IEnumerable<ImportedProxyEntry> items)
         {
-            result = new ImportedProxyResult(directUris, sourceLabel);
-            return true;
-        }
-
-        if (text.Contains("%3A%2F%2F", StringComparison.OrdinalIgnoreCase))
-        {
-            try
+            foreach (var item in items)
             {
-                string urlDecoded = Uri.UnescapeDataString(text).Trim();
-                if (urlDecoded.Length > 0 && !string.Equals(urlDecoded, text, StringComparison.Ordinal))
+                if (collected.Count >= MaxImportedEntries) break;
+                if (seen.Add(item.UriOrJson))
                 {
-                    var urlUris = ExtractUriEntries(urlDecoded);
-                    if (urlUris.Count > 0)
-                    {
-                        result = new ImportedProxyResult(urlUris, sourceLabel);
-                        return true;
-                    }
+                    collected.Add(item);
                 }
             }
-            catch { }
         }
 
-        if (string.Equals(ext, ".yaml", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(ext, ".yml", StringComparison.OrdinalIgnoreCase)
-            || ProxiesHeaderRegex.IsMatch(text))
+        if (text.StartsWith('{') || text.StartsWith('['))
         {
-            var yamlEntries = ParseClashYamlEntries(text);
-            if (yamlEntries.Count > 0)
+            AppendUnique(ParseJsonEntries(text));
+        }
+
+        if (collected.Count < MaxImportedEntries)
+        {
+            AppendUnique(ExtractDirectProxyUris(text));
+        }
+
+        if (collected.Count < MaxImportedEntries && text.Contains("%3A%2F%2F", StringComparison.OrdinalIgnoreCase))
+        {
+            foreach (Match m in EncodedSchemeTokenRegex.Matches(text))
             {
-                result = new ImportedProxyResult(yamlEntries, sourceLabel);
-                return true;
+                if (collected.Count >= MaxImportedEntries) break;
+                try
+                {
+                    string unescaped = Uri.UnescapeDataString(m.Value);
+                    if (unescaped.Length > 0 && !string.Equals(unescaped, m.Value, StringComparison.Ordinal))
+                    {
+                        AppendUnique(ExtractDirectProxyUris(unescaped));
+                    }
+                }
+                catch { }
+            }
+            if (collected.Count == 0)
+            {
+                try
+                {
+                    string urlDecoded = Uri.UnescapeDataString(text).Trim();
+                    if (urlDecoded.Length > 0 && !string.Equals(urlDecoded, text, StringComparison.Ordinal))
+                    {
+                        AppendUnique(ExtractDirectProxyUris(urlDecoded));
+                    }
+                }
+                catch { }
             }
         }
 
-        if (base64Depth > 0)
+        if (collected.Count < MaxImportedEntries && text.Contains("```", StringComparison.Ordinal))
+        {
+            foreach (Match fence in CodeFenceRegex.Matches(text))
+            {
+                if (collected.Count >= MaxImportedEntries) break;
+                string block = fence.Groups[1].Value.Trim();
+                if (block.Length == 0) continue;
+                if (block.StartsWith('{') || block.StartsWith('['))
+                {
+                    AppendUnique(ParseJsonEntries(block));
+                }
+                if (ProxiesHeaderRegex.IsMatch(block))
+                {
+                    AppendUnique(ParseClashYamlEntries(block));
+                }
+            }
+        }
+
+        if (collected.Count < MaxImportedEntries && text.Contains('{') && !(text.StartsWith('{') && collected.Count > 0))
+        {
+            AppendUnique(ExtractEmbeddedJsonEntries(text, MaxImportedEntries - collected.Count));
+        }
+
+        if (collected.Count < MaxImportedEntries
+            && (string.Equals(ext, ".yaml", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".yml", StringComparison.OrdinalIgnoreCase)
+                || ProxiesHeaderRegex.IsMatch(text)))
+        {
+            AppendUnique(ParseClashYamlEntries(text));
+        }
+
+        if (base64Depth > 0 && collected.Count < MaxImportedEntries)
         {
             string compact = text.Replace("\r", "").Replace("\n", "").Replace(" ", "").Replace("\t", "");
             if (compact.Length >= 16 && Base64CharsRegex.IsMatch(compact))
@@ -223,27 +288,138 @@ public static class ProxyFileImporter
 
                     if (IsLikelyBinary(unwrapped))
                     {
-                        string headerAscii = Encoding.Latin1.GetString(unwrapped, 0, Math.Min(8, unwrapped.Length));
-                        error = (NpvtExtensions.Contains(ext) || headerAscii.StartsWith("npvt", StringComparison.OrdinalIgnoreCase))
-                            ? NpvtLockedMessage
-                            : "Encrypted or binary payload detected. Import an unlocked .json, .txt, .yaml, .sub file, or a proxy URI link.";
-                        return false;
-                    }
-
-                    string decodedText = Encoding.UTF8.GetString(unwrapped).TrimStart('\uFEFF').Trim();
-                    if (decodedText.Length > 0 && !string.Equals(decodedText, text, StringComparison.Ordinal))
-                    {
-                        if (TryParseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1, out result, out _))
+                        if (collected.Count == 0)
                         {
-                            return true;
+                            string headerAscii = Encoding.Latin1.GetString(unwrapped, 0, Math.Min(8, unwrapped.Length));
+                            error = (NpvtExtensions.Contains(ext) || headerAscii.StartsWith("npvt", StringComparison.OrdinalIgnoreCase))
+                                ? NpvtLockedMessage
+                                : "Encrypted or binary payload detected. Import an unlocked .json, .txt, .yaml, .sub file, or a proxy URI link.";
+                            return false;
                         }
+                    }
+                    else
+                    {
+                        string decodedText = NormalizeMessyText(Encoding.UTF8.GetString(unwrapped));
+                        if (decodedText.Length > 0 && !string.Equals(decodedText, text, StringComparison.Ordinal))
+                        {
+                            if (TryParseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1, out var nestedRes, out _) && nestedRes != null)
+                            {
+                                AppendUnique(nestedRes.Entries);
+                            }
+                        }
+                    }
+                }
+            }
+            else
+            {
+                string maskedForB64 = ProxyUriRegex.Replace(text, " ");
+                int inspectedTokens = 0;
+                foreach (Match b64Match in EmbeddedBase64Regex.Matches(maskedForB64))
+                {
+                    if (collected.Count >= MaxImportedEntries || inspectedTokens >= 400) break;
+                    string token = b64Match.Value;
+                    if (token.Length > 512 * 1024) continue;
+                    inspectedTokens++;
+                    byte[]? decodedBytes = TryDecodeBase64Flexible(token);
+                    if (decodedBytes is not { Length: >= 12 }) continue;
+                    byte[] unwrapped = decodedBytes;
+                    if (IsGzip(decodedBytes) && TryDecompressGzipLimited(decodedBytes, MaxFileBytes, out byte[]? inflated, out _) && inflated != null)
+                    {
+                        unwrapped = inflated;
+                    }
+                    if (IsLikelyBinary(unwrapped)) continue;
+                    string decodedText = NormalizeMessyText(Encoding.UTF8.GetString(unwrapped));
+                    if (decodedText.Length < 10) continue;
+                    if (!decodedText.Contains("://", StringComparison.Ordinal)
+                        && !decodedText.Contains('{')
+                        && !decodedText.Contains("proxies:", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+                    if (TryParseTextInternal(decodedText, sourceLabel, ext, base64Depth - 1, out var nestedRes, out _) && nestedRes != null)
+                    {
+                        AppendUnique(nestedRes.Entries);
                     }
                 }
             }
         }
 
+        if (collected.Count == 0)
+        {
+            AppendUnique(ExtractExplicitHttpProxyUris(text));
+        }
+
+        if (collected.Count > 0)
+        {
+            result = new ImportedProxyResult(collected, sourceLabel);
+            return true;
+        }
+
         error = NpvtExtensions.Contains(ext) ? NpvtLockedMessage : NotFoundMessage;
         return false;
+    }
+
+    private static List<ImportedProxyEntry> ExtractEmbeddedJsonEntries(string text, int maxEntries)
+    {
+        var entries = new List<ImportedProxyEntry>();
+        if (maxEntries <= 0) return entries;
+        int len = text.Length;
+        int i = 0;
+        int scannedBlocks = 0;
+        while (i < len && entries.Count < maxEntries && scannedBlocks < 200)
+        {
+            int start = text.IndexOf('{', i);
+            if (start < 0) break;
+            int depth = 0;
+            bool inStr = false;
+            bool escaped = false;
+            int end = -1;
+            int limit = Math.Min(len, start + 256 * 1024);
+            for (int j = start; j < limit; j++)
+            {
+                char c = text[j];
+                if (inStr)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inStr = false;
+                    continue;
+                }
+                if (c == '"') inStr = true;
+                else if (c == '{') depth++;
+                else if (c == '}')
+                {
+                    depth--;
+                    if (depth == 0)
+                    {
+                        end = j;
+                        break;
+                    }
+                }
+            }
+            if (end < 0)
+            {
+                i = start + 1;
+                continue;
+            }
+            string candidate = text[start..(end + 1)];
+            if (candidate.Contains("\"outbounds\"", StringComparison.OrdinalIgnoreCase)
+                || candidate.Contains("\"servers\"", StringComparison.OrdinalIgnoreCase)
+                || candidate.Contains("\"protocol\"", StringComparison.OrdinalIgnoreCase)
+                || (candidate.Contains("\"add\"", StringComparison.Ordinal) && candidate.Contains("\"id\"", StringComparison.Ordinal))
+                || (candidate.Contains("\"server\"", StringComparison.OrdinalIgnoreCase) && candidate.Contains("\"server_port\"", StringComparison.OrdinalIgnoreCase)))
+            {
+                scannedBlocks++;
+                var parsed = ParseJsonEntries(candidate);
+                foreach (var p in parsed)
+                {
+                    if (entries.Count >= maxEntries) break;
+                    entries.Add(p);
+                }
+            }
+            i = end + 1;
+        }
+        return entries;
     }
 
     private static List<ImportedProxyEntry> ParseJsonEntries(string text)
@@ -536,21 +712,33 @@ public static class ProxyFileImporter
         }
     }
 
-    private static List<ImportedProxyEntry> ExtractUriEntries(string text)
+    private static List<ImportedProxyEntry> ExtractDirectProxyUris(string text)
     {
         var entries = new List<ImportedProxyEntry>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (Match match in ProxyUriRegex.Matches(text))
         {
+            if (entries.Count >= MaxImportedEntries) break;
             string candidate = TrimTrailingPunctuation(match.Value);
+            if (candidate.StartsWith("socks5h://", StringComparison.OrdinalIgnoreCase))
+            {
+                candidate = "socks5://" + candidate["socks5h://".Length..];
+            }
             if (seen.Add(candidate)) AddParsedEntry(entries, candidate);
         }
 
-        if (entries.Count > 0) return entries;
+        return entries;
+    }
+
+    private static List<ImportedProxyEntry> ExtractExplicitHttpProxyUris(string text)
+    {
+        var entries = new List<ImportedProxyEntry>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
 
         foreach (Match match in HttpUriRegex.Matches(text))
         {
+            if (entries.Count >= MaxImportedEntries) break;
             string candidate = TrimTrailingPunctuation(match.Value);
             if (!IsExplicitProxyHttpUri(candidate)) continue;
             if (seen.Add(candidate)) AddParsedEntry(entries, candidate);
@@ -580,12 +768,18 @@ public static class ProxyFileImporter
         string value = raw.Trim();
         while (value.Length > 0)
         {
+            if (value.EndsWith("__", StringComparison.Ordinal))
+            {
+                value = value[..^2];
+                continue;
+            }
             char last = value[^1];
             bool trim = last switch
             {
-                ',' or ';' or '.' or '>' => true,
+                ',' or ';' or '.' or '>' or '*' or '~' or '|' or '`' or '"' or '\'' => true,
                 ')' => value.Count(c => c == ')') > value.Count(c => c == '('),
                 ']' => value.Count(c => c == ']') > value.Count(c => c == '['),
+                '}' => value.Count(c => c == '}') > value.Count(c => c == '{'),
                 _ => false
             };
             if (trim) value = value[..^1];
@@ -957,7 +1151,7 @@ public static class ProxyFileImporter
                 total += read;
                 if (total > maxBytes)
                 {
-                    error = "Decompressed file exceeds 2 MB limit.";
+                    error = "Decompressed file exceeds 16 MB limit.";
                     return false;
                 }
                 output.Write(buf, 0, read);

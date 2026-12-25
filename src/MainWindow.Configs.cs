@@ -2,6 +2,7 @@ namespace Beshkan;
 
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -14,10 +15,38 @@ using Microsoft.Win32;
 
 public partial class MainWindow
 {
+    private sealed class ConfigRowVm
+    {
+        public string Id { get; init; } = string.Empty;
+        public ProxyConfigEntry Entry { get; init; } = null!;
+        public string Name { get; init; } = string.Empty;
+        public string ProtocolLabel { get; init; } = "PROXY";
+        public FlowDirection CardFlowDirection { get; init; }
+        public Brush CardBorderBrush { get; init; } = Brushes.Gray;
+        public Thickness CardBorderThickness { get; init; } = new(1);
+        public string PingText { get; init; } = string.Empty;
+        public Brush PingBadgeBrush { get; init; } = Brushes.Gray;
+        public Visibility PingBadgeVisibility { get; init; } = Visibility.Collapsed;
+        public string ActiveBadgeText { get; init; } = string.Empty;
+        public Visibility ActiveBadgeVisibility { get; init; } = Visibility.Collapsed;
+        public string TestResultText { get; init; } = string.Empty;
+        public Brush TestResultBrush { get; init; } = Brushes.Gray;
+        public Visibility TestResultVisibility { get; init; } = Visibility.Collapsed;
+        public string SelectBtnText { get; init; } = string.Empty;
+        public Visibility SelectBtnVisibility { get; init; } = Visibility.Visible;
+        public string TestBtnText { get; init; } = string.Empty;
+        public string DeleteBtnText { get; init; } = string.Empty;
+        public bool CanEdit { get; init; }
+        public bool CanTest { get; init; }
+    }
+
     private bool _suppressConfigEvents;
     private string _detectedIspShort = "Auto";
     private readonly Dictionary<string, (bool Ok, string Message)> _configTestResults = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _configTestingIds = new(StringComparer.OrdinalIgnoreCase);
+    private readonly ObservableCollection<ConfigRowVm> _configRows = new();
+    private CancellationTokenSource? _pingAllCts;
+    private bool _isPingingAll;
 
     private void SyncConfigsControls()
     {
@@ -40,6 +69,11 @@ public partial class MainWindow
         finally
         {
             _suppressConfigEvents = false;
+        }
+
+        if (ConfigsListBox != null && ConfigsListBox.ItemsSource == null)
+        {
+            ConfigsListBox.ItemsSource = _configRows;
         }
 
         UpdateIspBadgeUi();
@@ -95,7 +129,7 @@ public partial class MainWindow
         ScanWarpBtn.IsEnabled = false;
         SmartTunnelStatusText.Visibility = Visibility.Visible;
         SmartTunnelStatusText.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryTextBrush");
-        SmartTunnelStatusText.Text = T("در حال اسکن IPهای تمیز کلودفلر برای اپراتور شما...", "Scanning clean Cloudflare WARP endpoints for your ISP...");
+        SmartTunnelStatusText.Text = T("در حال اسکن IPهای تمیز کلودفلر برای ISP شما...", "Scanning clean Cloudflare WARP endpoints for your ISP...");
 
         try
         {
@@ -168,7 +202,7 @@ public partial class MainWindow
 
                 var lbl = new TextBlock
                 {
-                    Text = $"{item.Server}:{item.Port} ({item.LatencyMs} ms){(item.IsFakeTls ? " • FakeTLS" : string.Empty)}",
+                    Text = $"{item.Server}:{item.Port} ({item.LatencyMs} ms){(item.IsFakeTls ? " \u2022 FakeTLS" : string.Empty)}",
                     FontSize = 11.5,
                     VerticalAlignment = VerticalAlignment.Center,
                     FlowDirection = FlowDirection.LeftToRight,
@@ -223,33 +257,58 @@ public partial class MainWindow
         IspModalTitleText.Text = T("انتخاب اپراتور اینترنت (ISP)", "Select Internet Provider (ISP)");
         IspModalCloseBtn.Content = T("بستن", "Close");
 
-        foreach (var prof in IspProfileService.Profiles)
+        (string Tag, string TitleFa, string TitleEn)[] categories =
+        [
+            ("auto", "خودکار", "Automatic"),
+            ("home", "خانگی / فیبر / ADSL", "Home / Fiber / ADSL"),
+            ("mobile", "سیم‌کارت (Mobile)", "Mobile Carriers"),
+            ("tdlte", "TD-LTE", "TD-LTE")
+        ];
+
+        foreach (var (catTag, titleFa, titleEn) in categories)
         {
-            bool selected = string.Equals(_settings.SelectedIspId, prof.Id, StringComparison.OrdinalIgnoreCase);
-            var btn = new Button
+            var items = IspProfileService.Profiles.Where(p => string.Equals(p.CategoryTag, catTag, StringComparison.OrdinalIgnoreCase)).ToList();
+            if (items.Count == 0) continue;
+
+            var catHeader = new TextBlock
             {
-                Content = en ? prof.NameEn : prof.NameFa,
-                HorizontalContentAlignment = en ? HorizontalAlignment.Left : HorizontalAlignment.Right,
-                Padding = new Thickness(12, 7, 12, 7),
-                Margin = new Thickness(0, 0, 0, 5),
-                FontWeight = selected ? FontWeights.Bold : FontWeights.Normal
+                Text = en ? titleEn : titleFa,
+                FontSize = 11.5,
+                Margin = new Thickness(2, 6, 2, 3),
+                FlowDirection = dir
             };
-            btn.SetResourceReference(StyleProperty, "XpActionButtonStyle");
-            if (selected)
+            catHeader.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
+            catHeader.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
+            IspModalListPanel.Children.Add(catHeader);
+
+            foreach (var prof in items)
             {
-                btn.SetResourceReference(BorderBrushProperty, "AccentBrush");
-                btn.BorderThickness = new Thickness(2);
+                bool selected = string.Equals(_settings.SelectedIspId, prof.Id, StringComparison.OrdinalIgnoreCase);
+                var btn = new Button
+                {
+                    Content = en ? prof.NameEn : prof.NameFa,
+                    HorizontalContentAlignment = en ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                    Padding = new Thickness(12, 7, 12, 7),
+                    Margin = new Thickness(0, 0, 0, 5),
+                    FontWeight = selected ? FontWeights.Bold : FontWeights.Normal
+                };
+                btn.SetResourceReference(StyleProperty, "XpActionButtonStyle");
+                if (selected)
+                {
+                    btn.SetResourceReference(BorderBrushProperty, "AccentBrush");
+                    btn.BorderThickness = new Thickness(2);
+                }
+                string id = prof.Id;
+                btn.Click += (_, _) =>
+                {
+                    _settings.SelectedIspId = id;
+                    IspProfileService.InvalidateCache();
+                    SettingsStore.SaveSettings(_settings);
+                    UpdateIspBadgeUi();
+                    IspSelectModal.Visibility = Visibility.Collapsed;
+                };
+                IspModalListPanel.Children.Add(btn);
             }
-            string id = prof.Id;
-            btn.Click += (_, _) =>
-            {
-                _settings.SelectedIspId = id;
-                IspProfileService.InvalidateCache();
-                SettingsStore.SaveSettings(_settings);
-                UpdateIspBadgeUi();
-                IspSelectModal.Visibility = Visibility.Collapsed;
-            };
-            IspModalListPanel.Children.Add(btn);
         }
 
         IspSelectModal.Visibility = Visibility.Visible;
@@ -344,7 +403,8 @@ public partial class MainWindow
         if (AutoFailoverTunnelCheckBox != null) AutoFailoverTunnelCheckBox.IsEnabled = enabled;
         if (PublicFallbackCheckBox != null) PublicFallbackCheckBox.IsEnabled = enabled;
         if (IspPillBtn != null) IspPillBtn.IsEnabled = enabled;
-        if (ClearConfigsBtn != null) ClearConfigsBtn.IsEnabled = enabled && (_settings.ProxyConfigs?.Count ?? 0) > 0;
+        if (ClearConfigsBtn != null) ClearConfigsBtn.IsEnabled = enabled && (_settings.ProxyConfigs?.Count ?? 0) > 0 && !_isPingingAll;
+        if (RemoveFailedConfigsBtn != null) RemoveFailedConfigsBtn.IsEnabled = enabled && !_isPingingAll;
         RefreshConfigsList();
     }
 
@@ -385,7 +445,7 @@ public partial class MainWindow
             "SecondaryTextBrush");
     }
 
-    private void AddConfigBtn_Click(object sender, RoutedEventArgs e)
+    private async void AddConfigBtn_Click(object sender, RoutedEventArgs e)
     {
         string raw = ConfigPasteBox?.Text ?? string.Empty;
         if (string.IsNullOrWhiteSpace(raw))
@@ -394,26 +454,47 @@ public partial class MainWindow
             return;
         }
 
-        if (AddConfigsFromText(raw, "Pasted"))
+        if (AddConfigBtn != null) AddConfigBtn.IsEnabled = false;
+        try
         {
-            ConfigPasteBox!.Text = string.Empty;
+            bool ok = await AddConfigsFromTextAsync(raw, "Pasted");
+            if (ok && ConfigPasteBox != null)
+            {
+                ConfigPasteBox.Text = string.Empty;
+            }
+        }
+        finally
+        {
+            if (AddConfigBtn != null) AddConfigBtn.IsEnabled = true;
         }
     }
 
-    private bool AddConfigsFromText(string raw, string sourceName)
+    private async Task<bool> AddConfigsFromTextAsync(string raw, string sourceName)
     {
-        if (!ProxyFileImporter.TryImportText(raw, sourceName, out var imported, out string err) || imported == null || imported.Entries.Count == 0)
+        var (ok, imported, err) = await Task.Run(() =>
+        {
+            bool parsedOk = ProxyFileImporter.TryImportText(raw, sourceName, out var res, out string error);
+            return (parsedOk, res, error);
+        });
+
+        if (!ok || imported == null || imported.Entries.Count == 0)
         {
             SetConfigsStatus(string.IsNullOrWhiteSpace(err) ? T("کانفیگ معتبری یافت نشد.", "No valid config found.") : err, "StatusFailBrush");
             return false;
         }
 
-        int added = MergeImportedConfigs(imported.Entries);
+        var (added, hitCap) = MergeImportedConfigs(imported.Entries);
         if (added > 0)
         {
             SetConfigsStatus(
-                T($"{added} کانفیگ با موفقیت اضافه شد.", $"Added {added} config(s)."),
+                hitCap
+                    ? T($"{added} کانفیگ اضافه شد (سقف ۵۰۰۰ کانفیگ پر شد).", $"Added {added} config(s) (5,000 limit reached).")
+                    : T($"{added} کانفیگ با موفقیت اضافه شد.", $"Added {added} config(s)."),
                 "StatusOkBrush");
+        }
+        else if (hitCap)
+        {
+            SetConfigsStatus(T("سقف ۵۰۰۰ کانفیگ پر شده است.", "5,000 config limit reached."), "StatusWarnBrush");
         }
         else
         {
@@ -424,11 +505,11 @@ public partial class MainWindow
         return added > 0;
     }
 
-    private void ImportConfigFileBtn_Click(object sender, RoutedEventArgs e)
+    private async void ImportConfigFileBtn_Click(object sender, RoutedEventArgs e)
     {
         var dlg = new OpenFileDialog
         {
-            Filter = "Proxy Configs (*.json;*.txt;*.yaml;*.yml;*.sub;*.conf)|*.json;*.txt;*.yaml;*.yml;*.sub;*.conf|All Files (*.*)|*.*",
+            Filter = "Proxy Configs (*.json;*.vless;*.txt;*.yaml;*.yml;*.sub;*.conf)|*.json;*.vless;*.txt;*.yaml;*.yml;*.sub;*.conf|All Files (*.*)|*.*",
             Multiselect = true
         };
         if (dlg.ShowDialog(this) != true)
@@ -436,37 +517,54 @@ public partial class MainWindow
             return;
         }
 
-        int totalAdded = 0;
-        string lastError = string.Empty;
-        foreach (string file in dlg.FileNames)
+        if (ImportConfigFileBtn != null) ImportConfigFileBtn.IsEnabled = false;
+        try
         {
-            if (ProxyFileImporter.TryImportFile(file, out var imported, out string err) && imported != null)
+            var (allEntries, lastError) = await Task.Run(() =>
             {
-                totalAdded += MergeImportedConfigs(imported.Entries);
-            }
-            else if (!string.IsNullOrWhiteSpace(err))
-            {
-                lastError = err;
-            }
-        }
+                var list = new List<ImportedProxyEntry>();
+                string errText = string.Empty;
+                foreach (string file in dlg.FileNames)
+                {
+                    if (ProxyFileImporter.TryImportFile(file, out var imported, out string err) && imported != null)
+                    {
+                        list.AddRange(imported.Entries);
+                    }
+                    else if (!string.IsNullOrWhiteSpace(err))
+                    {
+                        errText = err;
+                    }
+                }
+                return (list, errText);
+            });
 
-        if (totalAdded > 0)
-        {
-            SetConfigsStatus(
-                T($"{totalAdded} کانفیگ از فایل وارد شد.", $"Imported {totalAdded} config(s) from file."),
-                "StatusOkBrush");
+            var (totalAdded, hitCap) = MergeImportedConfigs(allEntries);
+            if (totalAdded > 0)
+            {
+                SetConfigsStatus(
+                    hitCap
+                        ? T($"{totalAdded} کانفیگ از فایل ایمپورت شد (سقف ۵۰۰۰ پر شد).", $"Imported {totalAdded} config(s) (5,000 limit reached).")
+                        : T($"{totalAdded} کانفیگ از فایل ایمپورت شد.", $"Imported {totalAdded} config(s) from file."),
+                    "StatusOkBrush");
+            }
+            else
+            {
+                SetConfigsStatus(
+                    hitCap
+                        ? T("سقف ۵۰۰۰ کانفیگ پر شده است.", "5,000 config limit reached.")
+                        : (string.IsNullOrWhiteSpace(lastError)
+                            ? T("کانفیگ جدیدی در فایل یافت نشد.", "No new configs found in file.")
+                            : lastError),
+                    "StatusFailBrush");
+            }
         }
-        else
+        finally
         {
-            SetConfigsStatus(
-                string.IsNullOrWhiteSpace(lastError)
-                    ? T("کانفیگ جدیدی در فایل یافت نشد.", "No new configs found in file.")
-                    : lastError,
-                "StatusFailBrush");
+            if (ImportConfigFileBtn != null) ImportConfigFileBtn.IsEnabled = true;
         }
     }
 
-    private int MergeImportedConfigs(IReadOnlyList<ImportedProxyEntry> entries)
+    private (int Added, bool HitCap) MergeImportedConfigs(IReadOnlyList<ImportedProxyEntry> entries)
     {
         _settings.ProxyConfigs ??= new List<ProxyConfigEntry>();
         var existing = new HashSet<string>(
@@ -474,12 +572,18 @@ public partial class MainWindow
             StringComparer.Ordinal);
 
         int added = 0;
+        bool hitCap = false;
         foreach (var entry in entries)
         {
             string payload = (entry.UriOrJson ?? string.Empty).Trim();
             if (payload.Length == 0 || !existing.Add(payload))
             {
                 continue;
+            }
+            if (_settings.ProxyConfigs.Count >= SettingsStore.MaxStoredConfigs)
+            {
+                hitCap = true;
+                break;
             }
 
             string id = $"px-{Guid.NewGuid().ToString("N")[..8]}";
@@ -503,12 +607,122 @@ public partial class MainWindow
             RefreshConfigsList();
             UpdateIdleStrategyBadgeForConfigs();
         }
-        return added;
+        return (added, hitCap);
+    }
+
+    private async void PingAllConfigsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isPingingAll)
+        {
+            _pingAllCts?.Cancel();
+            return;
+        }
+
+        var snapshot = (_settings.ProxyConfigs ?? new List<ProxyConfigEntry>()).ToList();
+        if (snapshot.Count == 0)
+        {
+            SetConfigsStatus(T("کانفیگی برای پینگ وجود ندارد.", "No configs to ping."), "StatusWarnBrush");
+            return;
+        }
+
+        _isPingingAll = true;
+        _pingAllCts?.Dispose();
+        _pingAllCts = new CancellationTokenSource();
+        var token = _pingAllCts.Token;
+
+        if (PingAllConfigsBtn != null) PingAllConfigsBtn.Content = T("توقف پینگ", "Stop Ping");
+        if (ConfigPingProgressPanel != null) ConfigPingProgressPanel.Visibility = Visibility.Visible;
+        if (ConfigPingProgressBar != null) ConfigPingProgressBar.Value = 0;
+        if (ConfigPingProgressText != null) ConfigPingProgressText.Text = T($"در حال پینگ: 0 / {snapshot.Count}", $"Pinging: 0 / {snapshot.Count}");
+        if (ClearConfigsBtn != null) ClearConfigsBtn.IsEnabled = false;
+        if (RemoveFailedConfigsBtn != null) RemoveFailedConfigsBtn.IsEnabled = false;
+
+        try
+        {
+            var progress = new Progress<(int Completed, int Total)>(p =>
+            {
+                if (ConfigPingProgressBar != null && p.Total > 0)
+                {
+                    ConfigPingProgressBar.Value = (p.Completed * 100.0) / p.Total;
+                }
+                if (ConfigPingProgressText != null)
+                {
+                    ConfigPingProgressText.Text = T($"در حال پینگ: {p.Completed} / {p.Total}", $"Pinging: {p.Completed} / {p.Total}");
+                }
+            });
+
+            var results = await ProxyPingService.PingAllAsync(snapshot, 2000, 48, progress, token);
+            foreach (var cfg in snapshot)
+            {
+                if (results.TryGetValue(cfg.Id, out long rtt))
+                {
+                    cfg.PingMs = rtt;
+                }
+            }
+
+            var sorted = ProxyPingService.SortByPing(snapshot);
+            _settings.ProxyConfigs = sorted;
+            var fastest = sorted.FirstOrDefault(c => c.PingMs is > 0);
+            if (fastest != null && !_isConnected && Volatile.Read(ref _isProcessing) == 0)
+            {
+                _settings.ActiveProxyId = fastest.Id;
+            }
+            SettingsStore.SaveSettings(_settings);
+
+            int alive = sorted.Count(c => c.PingMs is > 0);
+            SetConfigsStatus(
+                T($"پینگ {sorted.Count} کانفیگ کامل شد: {alive} سالم (مرتب‌شده بر اساس کمترین پینگ).", $"Pinged {sorted.Count} config(s): {alive} alive, sorted fastest first."),
+                alive > 0 ? "StatusOkBrush" : "StatusWarnBrush");
+            UpdateIdleStrategyBadgeForConfigs();
+        }
+        catch (OperationCanceledException)
+        {
+            SetConfigsStatus(T("پینگ متوقف شد.", "Ping cancelled."), "SecondaryTextBrush");
+        }
+        catch (Exception ex)
+        {
+            SetConfigsStatus(ex.Message, "StatusFailBrush");
+        }
+        finally
+        {
+            _isPingingAll = false;
+            if (PingAllConfigsBtn != null) PingAllConfigsBtn.Content = T("پینگ و سورت", "Ping & Sort");
+            if (ConfigPingProgressPanel != null) ConfigPingProgressPanel.Visibility = Visibility.Collapsed;
+            RefreshConfigsList();
+        }
+    }
+
+    private void RemoveFailedConfigsBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (_isConnected || Volatile.Read(ref _isProcessing) != 0 || _isPingingAll)
+        {
+            return;
+        }
+
+        int before = _settings.ProxyConfigs.Count;
+        _settings.ProxyConfigs.RemoveAll(c => c.PingMs == -1);
+        int removed = before - _settings.ProxyConfigs.Count;
+        if (removed <= 0)
+        {
+            return;
+        }
+
+        if (!_settings.ProxyConfigs.Any(c => string.Equals(c.Id, _settings.ActiveProxyId, StringComparison.OrdinalIgnoreCase)))
+        {
+            _settings.ActiveProxyId = _settings.ProxyConfigs.FirstOrDefault()?.Id ?? string.Empty;
+        }
+        if (_settings.ProxyConfigs.Count == 0)
+        {
+            _settings.CustomProxyEnabled = false;
+        }
+        SettingsStore.SaveSettings(_settings);
+        SyncConfigsControls();
+        SetConfigsStatus(T($"{removed} کانفیگ ناموفق حذف شد.", $"Removed {removed} failed config(s)."), "StatusOkBrush");
     }
 
     private void ClearConfigsBtn_Click(object sender, RoutedEventArgs e)
     {
-        if (_isConnected || Volatile.Read(ref _isProcessing) != 0)
+        if (_isConnected || Volatile.Read(ref _isProcessing) != 0 || _isPingingAll)
         {
             return;
         }
@@ -523,6 +737,15 @@ public partial class MainWindow
         SetConfigsStatus(T("همه کانفیگ‌ها حذف شدند.", "All configs cleared."), "SecondaryTextBrush");
     }
 
+    private void ConfigSearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (ConfigSearchWatermark != null && ConfigSearchBox != null)
+        {
+            ConfigSearchWatermark.Visibility = string.IsNullOrEmpty(ConfigSearchBox.Text) ? Visibility.Visible : Visibility.Collapsed;
+        }
+        RefreshConfigsList();
+    }
+
     private void ConfigsDropZone_DragOver(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(DataFormats.FileDrop) || e.Data.GetDataPresent(DataFormats.UnicodeText))
@@ -532,32 +755,40 @@ public partial class MainWindow
         }
     }
 
-    private void ConfigsDropZone_Drop(object sender, DragEventArgs e)
+    private async void ConfigsDropZone_Drop(object sender, DragEventArgs e)
     {
         if (e.Data.GetDataPresent(DataFormats.FileDrop) && e.Data.GetData(DataFormats.FileDrop) is string[] files)
         {
-            int added = 0;
-            string lastErr = string.Empty;
-            foreach (string f in files)
-            {
-                if (ProxyFileImporter.TryImportFile(f, out var imported, out string err) && imported != null)
-                {
-                    added += MergeImportedConfigs(imported.Entries);
-                }
-                else
-                {
-                    lastErr = err;
-                }
-            }
-            SetConfigsStatus(
-                added > 0 ? T($"{added} کانفیگ اضافه شد.", $"Imported {added} config(s).") : (string.IsNullOrWhiteSpace(lastErr) ? T("کانفیگ جدیدی یافت نشد.", "No new configs found.") : lastErr),
-                added > 0 ? "StatusOkBrush" : "StatusFailBrush");
             e.Handled = true;
+            var (allEntries, lastErr) = await Task.Run(() =>
+            {
+                var list = new List<ImportedProxyEntry>();
+                string errText = string.Empty;
+                foreach (string f in files)
+                {
+                    if (ProxyFileImporter.TryImportFile(f, out var imported, out string err) && imported != null)
+                    {
+                        list.AddRange(imported.Entries);
+                    }
+                    else
+                    {
+                        errText = err;
+                    }
+                }
+                return (list, errText);
+            });
+
+            var (added, hitCap) = MergeImportedConfigs(allEntries);
+            SetConfigsStatus(
+                added > 0
+                    ? (hitCap ? T($"{added} کانفیگ اضافه شد (سقف ۵۰۰۰ پر شد).", $"Imported {added} config(s) (5,000 limit reached).") : T($"{added} کانفیگ اضافه شد.", $"Imported {added} config(s)."))
+                    : (string.IsNullOrWhiteSpace(lastErr) ? T("کانفیگ جدیدی یافت نشد.", "No new configs found.") : lastErr),
+                added > 0 ? "StatusOkBrush" : "StatusFailBrush");
         }
         else if (e.Data.GetDataPresent(DataFormats.UnicodeText) && e.Data.GetData(DataFormats.UnicodeText) is string txt)
         {
-            AddConfigsFromText(txt, "Dropped");
             e.Handled = true;
+            await AddConfigsFromTextAsync(txt, "Dropped");
         }
     }
 
@@ -571,206 +802,169 @@ public partial class MainWindow
         ConfigsStatusText.SetResourceReference(TextBlock.ForegroundProperty, brushKey);
     }
 
+    private Brush ResolveBrush(string key, Brush fallback) =>
+        TryFindResource(key) as Brush ?? fallback;
+
     private void RefreshConfigsList()
     {
-        if (ConfigsListPanel == null)
+        if (ConfigsListBox == null)
         {
             return;
+        }
+
+        if (ConfigsListBox.ItemsSource == null)
+        {
+            ConfigsListBox.ItemsSource = _configRows;
         }
 
         var configs = _settings.ProxyConfigs ?? new List<ProxyConfigEntry>();
+        bool canEdit = !_isConnected && Volatile.Read(ref _isProcessing) == 0 && !_isPingingAll;
+
+        if (ConfigsCountBadgeText != null)
+        {
+            ConfigsCountBadgeText.Text = $"{configs.Count} / {SettingsStore.MaxStoredConfigs}";
+        }
         if (ClearConfigsBtn != null)
         {
-            ClearConfigsBtn.IsEnabled = configs.Count > 0 && !_isConnected && Volatile.Read(ref _isProcessing) == 0;
+            ClearConfigsBtn.IsEnabled = configs.Count > 0 && canEdit;
+        }
+        if (PingAllConfigsBtn != null)
+        {
+            PingAllConfigsBtn.IsEnabled = configs.Count > 0 || _isPingingAll;
+        }
+        if (RemoveFailedConfigsBtn != null)
+        {
+            bool hasFailed = configs.Any(c => c.PingMs == -1);
+            RemoveFailedConfigsBtn.Visibility = hasFailed ? Visibility.Visible : Visibility.Collapsed;
+            RemoveFailedConfigsBtn.IsEnabled = hasFailed && canEdit;
         }
 
-        ConfigsListPanel.Children.Clear();
+        string query = (ConfigSearchBox?.Text ?? string.Empty).Trim();
+        var filtered = query.Length == 0
+            ? configs
+            : configs.Where(c =>
+                c.Name.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                c.ProtocolLabel.Contains(query, StringComparison.OrdinalIgnoreCase)).ToList();
+
+        if (ConfigsEmptyText != null)
+        {
+            ConfigsEmptyText.Visibility = filtered.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        ConfigsListBox.Visibility = filtered.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+
         bool en = IsEnglish;
         FlowDirection dir = en ? FlowDirection.LeftToRight : FlowDirection.RightToLeft;
-        bool canEdit = !_isConnected && Volatile.Read(ref _isProcessing) == 0;
+        Brush accentBrush = ResolveBrush("AccentBrush", Brushes.RoyalBlue);
+        Brush borderBrush = ResolveBrush("ControlBorderBrush", Brushes.Gray);
+        Brush okBrush = ResolveBrush("StatusOkBrush", Brushes.SeaGreen);
+        Brush warnBrush = ResolveBrush("StatusWarnBrush", Brushes.DarkOrange);
+        Brush failBrush = ResolveBrush("StatusFailBrush", Brushes.IndianRed);
+        Brush orangeBrush = new SolidColorBrush(Color.FromRgb(234, 88, 12));
 
-        if (configs.Count == 0)
-        {
-            var empty = new TextBlock
-            {
-                Text = T(
-                    "هنوز کانفیگی اضافه نشده است. لینک‌های vless:// ، vmess:// ، trojan:// ، ss:// ، socks5:// ، http:// یا فایل JSON / Clash / Base64 را اینجا وارد یا بکشید.",
-                    "No configs yet. Paste or drop vless://, vmess://, trojan://, ss://, socks5://, http:// links, or JSON / Clash / Base64 files."),
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(4, 10, 4, 4),
-                FontSize = 13,
-                FlowDirection = dir
-            };
-            empty.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
-            empty.SetResourceReference(TextBlock.ForegroundProperty, "SecondaryTextBrush");
-            ConfigsListPanel.Children.Add(empty);
-            return;
-        }
+        string activeLabel = T("فعال", "Active");
+        string selectLabel = T("انتخاب", "Select");
+        string testLabel = T("تست", "Test");
+        string deleteLabel = T("حذف", "Delete");
+        string timeoutLabel = T("تایم‌اوت", "Timeout");
 
-        foreach (var entry in configs)
+        _configRows.Clear();
+        foreach (var entry in filtered)
         {
             bool isActive = string.Equals(entry.Id, _settings.ActiveProxyId, StringComparison.OrdinalIgnoreCase);
             bool isTesting = _configTestingIds.Contains(entry.Id);
 
-            var card = new Border
+            string pingText = string.Empty;
+            Brush pingBrush = borderBrush;
+            Visibility pingVis = Visibility.Collapsed;
+            if (entry.PingMs.HasValue)
             {
-                CornerRadius = new CornerRadius(4),
-                BorderThickness = new Thickness(isActive ? 2 : 1),
-                Margin = new Thickness(0, 0, 0, 8),
-                Padding = new Thickness(12, 8, 12, 8),
-                FlowDirection = dir
-            };
-            card.SetResourceReference(Border.BackgroundProperty, "ControlSurfaceBrush");
-            card.SetResourceReference(Border.BorderBrushProperty, isActive ? "AccentBrush" : "ControlBorderBrush");
-
-            var grid = new Grid();
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
-            var info = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var headerRow = new WrapPanel { Orientation = Orientation.Horizontal };
-
-            var nameText = new TextBlock
-            {
-                Text = entry.Name,
-                FontSize = 14,
-                TextWrapping = TextWrapping.Wrap,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 6, 0)
-            };
-            nameText.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
-            nameText.SetResourceReference(TextBlock.ForegroundProperty, "PrimaryTextBrush");
-            headerRow.Children.Add(nameText);
-
-            var protoBadge = new Border
-            {
-                CornerRadius = new CornerRadius(8),
-                Padding = new Thickness(7, 1, 7, 1),
-                Margin = new Thickness(2, 2, 4, 2),
-                VerticalAlignment = VerticalAlignment.Center
-            };
-            protoBadge.SetResourceReference(Border.BackgroundProperty, "AccentBrush");
-            var protoLabel = new TextBlock
-            {
-                Text = string.IsNullOrWhiteSpace(entry.ProtocolLabel) ? "PROXY" : entry.ProtocolLabel.ToUpperInvariant(),
-                FontSize = 10,
-                Foreground = Brushes.White,
-                FlowDirection = FlowDirection.LeftToRight
-            };
-            protoLabel.SetResourceReference(TextBlock.FontFamilyProperty, "NumericFont");
-            protoBadge.Child = protoLabel;
-            headerRow.Children.Add(protoBadge);
-
-            if (isActive)
-            {
-                var activeBadge = new Border
+                pingVis = Visibility.Visible;
+                long ms = entry.PingMs.Value;
+                if (ms < 0)
                 {
-                    CornerRadius = new CornerRadius(8),
-                    Padding = new Thickness(7, 1, 7, 1),
-                    Margin = new Thickness(2, 2, 0, 2),
-                    VerticalAlignment = VerticalAlignment.Center
-                };
-                activeBadge.SetResourceReference(Border.BackgroundProperty, "StatusOkBrush");
-                var activeLabel = new TextBlock
+                    pingText = timeoutLabel;
+                    pingBrush = failBrush;
+                }
+                else
                 {
-                    Text = T("فعال", "Active"),
-                    FontSize = 10,
-                    Foreground = Brushes.White
-                };
-                activeLabel.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
-                activeBadge.Child = activeLabel;
-                headerRow.Children.Add(activeBadge);
+                    pingText = $"{ms} ms";
+                    pingBrush = ms < 180 ? okBrush : (ms < 400 ? warnBrush : orangeBrush);
+                }
             }
 
-            info.Children.Add(headerRow);
-
+            string testText = string.Empty;
+            Brush testBrush = okBrush;
+            Visibility testVis = Visibility.Collapsed;
             if (_configTestResults.TryGetValue(entry.Id, out var testRes))
             {
-                var resultText = new TextBlock
-                {
-                    Text = testRes.Ok ? T($"تست موفق \u2022 {testRes.Message}", $"OK \u2022 {testRes.Message}") : T($"ناموفق: {testRes.Message}", $"Failed: {testRes.Message}"),
-                    FontSize = 11,
-                    TextWrapping = TextWrapping.Wrap,
-                    Margin = new Thickness(0, 3, 0, 0)
-                };
-                resultText.SetResourceReference(TextBlock.FontFamilyProperty, "LalezarFont");
-                resultText.SetResourceReference(TextBlock.ForegroundProperty, testRes.Ok ? "StatusOkBrush" : "StatusFailBrush");
-                info.Children.Add(resultText);
+                testVis = Visibility.Visible;
+                testBrush = testRes.Ok ? okBrush : failBrush;
+                testText = testRes.Ok
+                    ? T($"تست موفق \u2022 {testRes.Message}", $"OK \u2022 {testRes.Message}")
+                    : T($"ناموفق: {testRes.Message}", $"Failed: {testRes.Message}");
             }
 
-            Grid.SetColumn(info, 0);
-            grid.Children.Add(info);
-
-            var actions = new WrapPanel
+            _configRows.Add(new ConfigRowVm
             {
-                Orientation = Orientation.Horizontal,
-                VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(8, 0, 0, 0)
-            };
-
-            string entryId = entry.Id;
-            if (!isActive)
-            {
-                var selectBtn = new Button
-                {
-                    Content = T("انتخاب", "Select"),
-                    Padding = new Thickness(9, 3, 9, 3),
-                    Margin = new Thickness(0, 2, 5, 2),
-                    IsEnabled = canEdit
-                };
-                selectBtn.SetResourceReference(StyleProperty, "XpActionButtonStyle");
-                selectBtn.Click += (_, _) =>
-                {
-                    _settings.ActiveProxyId = entryId;
-                    SettingsStore.SaveSettings(_settings);
-                    RefreshConfigsList();
-                    UpdateIdleStrategyBadgeForConfigs();
-                };
-                actions.Children.Add(selectBtn);
-            }
-
-            var testBtn = new Button
-            {
-                Content = isTesting ? T("...", "...") : T("تست", "Test"),
-                Padding = new Thickness(9, 3, 9, 3),
-                Margin = new Thickness(0, 2, 5, 2),
-                IsEnabled = !isTesting
-            };
-            testBtn.SetResourceReference(StyleProperty, "XpActionButtonStyle");
-            testBtn.Click += async (_, _) => await TestSingleConfigAsync(entry);
-            actions.Children.Add(testBtn);
-
-            var delBtn = new Button
-            {
-                Content = T("حذف", "Delete"),
-                Padding = new Thickness(9, 3, 9, 3),
-                Margin = new Thickness(0, 2, 0, 2),
-                IsEnabled = canEdit
-            };
-            delBtn.SetResourceReference(StyleProperty, "XpActionButtonStyle");
-            delBtn.Click += (_, _) =>
-            {
-                _settings.ProxyConfigs?.RemoveAll(p => string.Equals(p.Id, entryId, StringComparison.OrdinalIgnoreCase));
-                _configTestResults.Remove(entryId);
-                if (string.Equals(_settings.ActiveProxyId, entryId, StringComparison.OrdinalIgnoreCase))
-                {
-                    _settings.ActiveProxyId = _settings.ProxyConfigs?.FirstOrDefault()?.Id ?? string.Empty;
-                }
-                if ((_settings.ProxyConfigs?.Count ?? 0) == 0)
-                {
-                    _settings.CustomProxyEnabled = false;
-                }
-                SettingsStore.SaveSettings(_settings);
-                SyncConfigsControls();
-            };
-            actions.Children.Add(delBtn);
-
-            Grid.SetColumn(actions, 1);
-            grid.Children.Add(actions);
-
-            card.Child = grid;
-            ConfigsListPanel.Children.Add(card);
+                Id = entry.Id,
+                Entry = entry,
+                Name = entry.Name,
+                ProtocolLabel = string.IsNullOrWhiteSpace(entry.ProtocolLabel) ? "PROXY" : entry.ProtocolLabel.ToUpperInvariant(),
+                CardFlowDirection = dir,
+                CardBorderBrush = isActive ? accentBrush : borderBrush,
+                CardBorderThickness = new Thickness(isActive ? 2 : 1),
+                PingText = pingText,
+                PingBadgeBrush = pingBrush,
+                PingBadgeVisibility = pingVis,
+                ActiveBadgeText = activeLabel,
+                ActiveBadgeVisibility = isActive ? Visibility.Visible : Visibility.Collapsed,
+                TestResultText = testText,
+                TestResultBrush = testBrush,
+                TestResultVisibility = testVis,
+                SelectBtnText = selectLabel,
+                SelectBtnVisibility = isActive ? Visibility.Collapsed : Visibility.Visible,
+                TestBtnText = isTesting ? "..." : testLabel,
+                DeleteBtnText = deleteLabel,
+                CanEdit = canEdit,
+                CanTest = !isTesting
+            });
         }
+    }
+
+    private void SelectConfigRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not ConfigRowVm vm) return;
+        if (_isConnected || Volatile.Read(ref _isProcessing) != 0 || _isPingingAll) return;
+
+        _settings.ActiveProxyId = vm.Id;
+        SettingsStore.SaveSettings(_settings);
+        RefreshConfigsList();
+        UpdateIdleStrategyBadgeForConfigs();
+    }
+
+    private async void TestConfigRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not ConfigRowVm vm) return;
+        await TestSingleConfigAsync(vm.Entry);
+    }
+
+    private void DeleteConfigRow_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement fe || fe.DataContext is not ConfigRowVm vm) return;
+        if (_isConnected || Volatile.Read(ref _isProcessing) != 0 || _isPingingAll) return;
+
+        _settings.ProxyConfigs?.RemoveAll(p => string.Equals(p.Id, vm.Id, StringComparison.OrdinalIgnoreCase));
+        _configTestResults.Remove(vm.Id);
+        if (string.Equals(_settings.ActiveProxyId, vm.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            _settings.ActiveProxyId = _settings.ProxyConfigs?.FirstOrDefault()?.Id ?? string.Empty;
+        }
+        if ((_settings.ProxyConfigs?.Count ?? 0) == 0)
+        {
+            _settings.CustomProxyEnabled = false;
+        }
+        SettingsStore.SaveSettings(_settings);
+        SyncConfigsControls();
     }
 
     private async Task TestSingleConfigAsync(ProxyConfigEntry entry)

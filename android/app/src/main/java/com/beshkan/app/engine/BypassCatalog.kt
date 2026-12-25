@@ -170,6 +170,99 @@ object BypassCatalog {
             )
         ),
         BypassStrategy(
+            id = "ir-xray-frag-tls",
+            nameFa = "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+            nameEn = "Xray Timed Fragment (SabaNet / Fiber)",
+            shortLabel = "Xray Fragment",
+            descriptionFa = "تکه‌سازی زمان‌دار ClientHello بدون سرور VPN، ویژه صبانت، فیبر و ADSL",
+            descriptionEn = "Configless timed TLS ClientHello fragmentation for SabaNet, Fiber, and ADSL",
+            cellularFriendly = true,
+            proxyArgs = emptyList(),
+            xrayFragment = com.beshkan.app.model.XrayFragmentSpec("tlshello", "10-20", "10-20")
+        ),
+        BypassStrategy(
+            id = "ir-sabanet-tlsminor",
+            nameFa = "صبانت و فیبر (SabaNet / TLS-Minor)",
+            nameEn = "SabaNet / Fiber (TLS-Minor)",
+            shortLabel = "SabaNet TLS-Minor",
+            descriptionFa = "بهینه‌شده برای DPI صبانت، رسپینا و فیبر با TLS-Minor و -L 3",
+            descriptionEn = "Tuned for SabaNet, Respina, and Fiber with TLS-Minor and -L 3",
+            cellularFriendly = false,
+            proxyArgs = listOf(
+                "ciadpi", "-K", "t,h", "-T", "2", "-L", "3", "-m", "1",
+                "-r", "1+s", "-s", "1:3:2+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-r", "3+s", "-s", "1+s", "-d", "2+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-m", "1", "-r", "1+s", "-q", "1+s", "-M", "h,d"
+            )
+        ),
+        BypassStrategy(
+            id = "ir-xray-frag-micro",
+            nameFa = "میکرو‌فراگمنت عمیق Xray (Deep DPI)",
+            nameEn = "Xray Deep Micro-Fragment",
+            shortLabel = "Xray Micro-Frag",
+            descriptionFa = "تکه‌سازی ۲ تا ۵ بایتی زمان‌دار بدون VPN برای DPIهای سخت‌گیر",
+            descriptionEn = "Configless 2-5 byte timed fragmentation for deep stateful DPI",
+            cellularFriendly = true,
+            proxyArgs = emptyList(),
+            xrayFragment = com.beshkan.app.model.XrayFragmentSpec("1-3", "2-5", "2-6")
+        ),
+        BypassStrategy(
+            id = "ir-xray-frag-slow",
+            nameFa = "فراگمنت آهسته Xray (SabaNet Strict)",
+            nameEn = "Xray Slow Fragment (Strict TIC)",
+            shortLabel = "Xray Slow-Frag",
+            descriptionFa = "تکه‌سازی آهسته با تاخیر ۱۵-۳۰ms ویژه محدودیت شدید صبانت و زیرساخت",
+            descriptionEn = "Slow 15-30ms timed fragmentation for strict SabaNet and TIC DPI",
+            cellularFriendly = true,
+            proxyArgs = emptyList(),
+            xrayFragment = com.beshkan.app.model.XrayFragmentSpec("tlshello", "5-12", "15-30")
+        ),
+        BypassStrategy(
+            id = "ir-fiber-origfake",
+            nameFa = "فیبر و پیشگامان (Pishgaman / Fanava)",
+            nameEn = "Fiber / Pishgaman / Fanava",
+            shortLabel = "Fiber / Pishgaman",
+            descriptionFa = "تفکیک رکورد ۳+s و جعل SNI دیجی‌کالا با -Q orig ویژه پیشگامان و فن‌آوا",
+            descriptionEn = "TLSRec 3+s with orig fake SNI for Pishgaman, Fanava, and Fiber",
+            cellularFriendly = false,
+            proxyArgs = listOf(
+                "ciadpi", "-K", "t,h", "-T", "2", "-L", "3",
+                "-r", "3+s", "-s", "1:4:4+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-r", "1+s", "-f", "-1+s", "-t", "5", "-Q", "orig", "-n", "www.digikala.com", "-s", "1+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-r", "1+s", "-d", "1+s", "-o", "1", "-M", "h,d"
+            )
+        ),
+        BypassStrategy(
+            id = "ir-adsl-disoob",
+            nameFa = "ADSL و رسپینا (Respina / Afranet)",
+            nameEn = "ADSL / Respina / Afranet (DisOOB)",
+            shortLabel = "Respina / DisOOB",
+            descriptionFa = "ترکیب DisOOB، تفکیک چندبخشی و OOB خودتطبیق ویژه رسپینا و افرانت",
+            descriptionEn = "DisOOB and multi-split for Respina, Afranet, and home ADSL",
+            cellularFriendly = false,
+            proxyArgs = listOf(
+                "ciadpi", "-K", "t,h", "-T", "2", "-L", "3",
+                "-r", "1+s", "-q", "1+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-r", "1+s", "-s", "1:2:6+s", "-d", "2+s", "-M", "h,d",
+                "-A", "torst,redirect,ssl_err", "-r", "1+s", "-o", "1", "-e", "a", "-M", "h,d"
+            )
+        ),
+        BypassStrategy(
+            id = "ir-cellular-tlsrec",
+            nameFa = "موبایل و TD-LTE پیشرفته (TLS-Minor)",
+            nameEn = "Mobile / TD-LTE (TLS-Minor + DisOOB)",
+            shortLabel = "Mobile TLS-Minor",
+            descriptionFa = "ترکیب TLS-Minor، تفکیک ریز و DisOOB ویژه سیم‌کارت و TD-LTE",
+            descriptionEn = "TLS-Minor + micro-split + DisOOB for cellular and TD-LTE",
+            cellularFriendly = true,
+            proxyArgs = listOf(
+                "ciadpi", "-K", "t,h", "-T", "1", "-L", "3", "-m", "1",
+                "-r", "1+s", "-s", "1:2:8+s", "-M", "h,d",
+                "-A", "torst,ssl_err", "-r", "1+s", "-q", "1+s", "-M", "h,d",
+                "-A", "torst,ssl_err", "-r", "1+s", "-f", "-1+s", "-t", "3", "-Q", "orig", "-n", "www.aparat.com", "-s", "1+s", "-M", "h,d"
+            )
+        ),
+        BypassStrategy(
             id = "ir-global-cdn",
             nameFa = "فریب CDN جهانی + OOB",
             nameEn = "Global CDN Fake SNI + OOB",

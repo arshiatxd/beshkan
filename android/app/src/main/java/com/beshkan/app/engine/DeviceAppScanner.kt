@@ -1,8 +1,10 @@
 package com.beshkan.app.engine
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import com.beshkan.app.model.InstalledAppInfo
 import com.beshkan.app.model.ManagedAppEntry
@@ -120,6 +122,30 @@ class DeviceAppScanner(private val context: Context) {
             .sortedWith(compareByDescending<InstalledAppInfo> { it.isGame }.thenBy { it.label.lowercase(Locale.US) })
     }
 
+    fun getInstalledBrowserPackages(): Set<String> {
+        val result = linkedSetOf<String>()
+        result.addAll(BypassCatalog.browserPackages)
+        try {
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentActivities(intent, PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong()))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
+            }
+            for (info in resolved) {
+                val pkg = info.activityInfo?.packageName?.trim().orEmpty()
+                if (pkg.isNotEmpty() && pkg != context.packageName) {
+                    result.add(pkg)
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return result
+    }
+
     fun resolveSmartInput(rawInput: String, isSocial: Boolean): Pair<String, List<String>>? {
         val text = rawInput.trim()
         if (text.isEmpty()) return null
@@ -136,9 +162,15 @@ class DeviceAppScanner(private val context: Context) {
         }
 
         val normalized = normalizeDomain(text) ?: return null
-        val display = normalized.removePrefix("www.").substringBefore('.')
+        val apex = normalized.removePrefix("www.")
+        val display = apex.substringBefore('.')
             .replaceFirstChar { it.uppercase(Locale.US) }
-        return display to listOf(normalized, "www.$normalized").distinct()
+        val domains = when {
+            normalized.startsWith("www.") -> listOf(apex, normalized)
+            normalized.count { it == '.' } == 1 -> listOf(normalized, "www.$normalized")
+            else -> listOf(normalized)
+        }.distinct()
+        return display to domains
     }
 
     private fun loadInstalledApps(): Map<String, ApplicationInfo> {

@@ -18,14 +18,15 @@ class GatewayVerifier(private val socksPort: Int = 1080) {
         discordEnabled: Boolean,
         activeSocialIds: Set<String>,
         fallbackDomains: List<String>,
-        maxAttempts: Int = 2
+        maxAttempts: Int = 2,
+        customDomains: List<String> = emptyList()
     ): VerifyResult {
         var lastDetail = "Network unreachable"
         for (attempt in 1..maxAttempts) {
             val result = if (discordEnabled) {
                 verifyDiscord()
             } else {
-                verifyFallbackTarget(activeSocialIds, fallbackDomains)
+                verifyFallbackTarget(activeSocialIds, fallbackDomains, customDomains)
             }
             if (result.success) return result
             lastDetail = result.detail
@@ -44,32 +45,39 @@ class GatewayVerifier(private val socksPort: Int = 1080) {
         val latency = gw.await()
         val updOk = upd.await()
         when {
-            latency > 0 && updOk -> VerifyResult(true, latency, "Discord Gateway & Updater verified")
-            latency > 0 -> VerifyResult(true, latency, "Discord Gateway verified")
+            latency > 0 && updOk -> VerifyResult(true, latency, "Discord Gateway & Updater verified (${latency}ms)")
+            latency > 0 -> VerifyResult(true, latency, "Discord Gateway verified (${latency}ms)")
             else -> VerifyResult(false, 0L, "Discord Gateway unreachable")
         }
     }
 
-    private suspend fun verifyFallbackTarget(activeSocialIds: Set<String>, fallbackDomains: List<String>): VerifyResult = withContext(Dispatchers.IO) {
+    private suspend fun verifyFallbackTarget(
+        activeSocialIds: Set<String>,
+        fallbackDomains: List<String>,
+        customDomains: List<String>
+    ): VerifyResult = withContext(Dispatchers.IO) {
         val candidates = mutableListOf<String>()
+        for (d in customDomains.take(3)) {
+            candidates.add("https://$d/")
+        }
         if (activeSocialIds.contains("youtube")) candidates.add("https://www.youtube.com/generate_204")
         if (activeSocialIds.contains("telegram")) {
             val mtpMs = TelegramMtprotoProbe.probeAnyDcViaSocks5(socksPort, 3000)
-            if (mtpMs > 0L) return@withContext VerifyResult(true, mtpMs, "Telegram MTProto DC verified")
+            if (mtpMs > 0L) return@withContext VerifyResult(true, mtpMs, "Telegram MTProto DC verified (${mtpMs}ms)")
             candidates.add("https://web.telegram.org/")
         }
         if (activeSocialIds.contains("instagram")) candidates.add("https://www.instagram.com/")
         if (activeSocialIds.contains("spotify")) candidates.add("https://i.scdn.co/")
-        for (d in fallbackDomains.take(3)) {
+        for (d in fallbackDomains.take(4)) {
             candidates.add("https://$d/")
         }
         if (candidates.isEmpty()) candidates.add("https://www.youtube.com/generate_204")
 
         for (url in candidates.distinct()) {
             val ms = measureHttp(url)
-            if (ms > 0) return@withContext VerifyResult(true, ms, "Verified via $url")
+            if (ms > 0) return@withContext VerifyResult(true, ms, "Verified via $url (${ms}ms)")
         }
-        VerifyResult(false, 0L, "Selected service unreachable")
+        VerifyResult(false, 0L, "Selected service unreachable (probed ${candidates.distinct().take(3).joinToString()})")
     }
 
     private fun measureDiscordGateway(): Long {

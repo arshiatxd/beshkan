@@ -27,7 +27,8 @@ public sealed record IspProfile(
     IspNoiseRule[] WarpNoises,
     bool PreferWarpInWarp,
     int[] PreferredMtprotoPorts,
-    DisguiseKind[] PreferredDisguises);
+    DisguiseKind[] PreferredDisguises,
+    string CategoryTag = "home");
 
 public static class IspProfileService
 {
@@ -62,7 +63,7 @@ public static class IspProfileService
     {
         new(
             "auto",
-            "تشخیص خودکار اپراتور",
+            "تشخیص خودکار ISP",
             "Auto-Detect ISP",
             "Auto",
             Array.Empty<int>(),
@@ -70,11 +71,14 @@ public static class IspProfileService
             new[]
             {
                 "فراگیر ایران (Universal Multi-Split)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
                 "موبایل (MCI / Irancell / Rightel)",
                 "خط ثابت (Shatel / TCI)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
                 "ضد فیلتر شدید (MCI / TCI Aggressive)"
             },
-            new[] { "78.157.42.100", "10.202.10.202", "10.202.10.10", "178.22.122.100" },
+            new[] { "78.157.42.100", "10.202.10.202", "185.55.226.26", "10.202.10.10", "178.22.122.100" },
             new[] { 2408, 1701, 4500, 500, 894, 908 },
             new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.6.112", "8.34.70" },
             new[]
@@ -84,7 +88,8 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2096, 2083, 2053 },
-            DefaultDisguises
+            DefaultDisguises,
+            "auto"
         ),
         new(
             "mci",
@@ -95,12 +100,15 @@ public static class IspProfileService
             new[] { "mci", "mobile communication company of iran", "hamrah", "nakhl" },
             new[]
             {
+                "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
                 "ضد فیلتر شدید (MCI / TCI Aggressive)",
                 "موبایل (MCI / Irancell / Rightel)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "SNI داخلی چندمرحله‌ای (Domestic SNI Cascade)",
                 "حالت سنگین هسته (Fake + WrongSeq + DisOOB)"
             },
-            new[] { "10.202.10.202", "10.202.10.102", "10.202.10.10", "78.157.42.100" },
+            new[] { "10.202.10.202", "10.202.10.102", "10.202.10.10", "78.157.42.100", "185.55.226.26" },
             new[] { 894, 908, 1701, 4500, 500, 2408 },
             new[] { "188.114.96", "188.114.97", "188.114.98", "162.159.195", "162.159.192", "8.34.146" },
             new[]
@@ -111,7 +119,8 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2083, 2096 },
-            MobileStrictDisguises
+            MobileStrictDisguises,
+            "mobile"
         ),
         new(
             "irancell",
@@ -123,11 +132,14 @@ public static class IspProfileService
             new[]
             {
                 "موبایل (MCI / Irancell / Rightel)",
+                "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "حالت معکوس تطبیقی (Adaptive Disorder)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
                 "SNI داخلی چندمرحله‌ای (Domestic SNI Cascade)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "10.202.10.10", "10.202.10.11", "78.157.42.100", "10.202.10.202" },
+            new[] { "10.202.10.10", "10.202.10.11", "78.157.42.100", "185.55.226.26", "10.202.10.202" },
             new[] { 4500, 1701, 2408, 500, 908, 894 },
             new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.99", "8.35.211", "8.39.125" },
             new[]
@@ -137,7 +149,8 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2053, 2096 },
-            StunFirstDisguises
+            StunFirstDisguises,
+            "mobile"
         ),
         new(
             "rightel",
@@ -149,10 +162,12 @@ public static class IspProfileService
             new[]
             {
                 "مبین‌نت و زیتل (MobinNet / Zitel / TD-LTE)",
+                "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "موبایل (MCI / Irancell / Rightel)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "10.202.10.10", "78.157.42.100", "178.22.122.100", "10.202.10.202" },
+            new[] { "10.202.10.10", "78.157.42.100", "185.55.226.26", "178.22.122.100", "10.202.10.202" },
             new[] { 2408, 4500, 1701, 500, 894 },
             new[] { "162.159.192", "188.114.97", "162.159.195", "8.39.204" },
             new[]
@@ -162,23 +177,57 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2096 },
-            StunFirstDisguises
+            StunFirstDisguises,
+            "mobile"
+        ),
+        new(
+            "sabanet",
+            "صبانت (SabaNet)",
+            "SabaNet (ADSL / Fiber)",
+            "SabaNet",
+            new[] { 39501, 48159 },
+            new[] { "sabanet", "neda gostar", "nedagostar", "saba" },
+            new[]
+            {
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+                "فراگمنت آهسته Xray (SabaNet / TIC Strict)",
+                "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
+                "ADSL و رسپینا (Respina / Afranet / DisOOB)",
+                "حالت سنگین هسته (Fake + WrongSeq + DisOOB)"
+            },
+            new[] { "78.157.42.100", "185.55.226.26", "10.202.10.202", "178.22.122.100", "91.92.255.160" },
+            new[] { 4500, 1701, 894, 908, 2408, 500 },
+            new[] { "188.114.96", "188.114.97", "162.159.192", "162.159.195", "8.6.112", "8.34.70" },
+            new[]
+            {
+                new IspNoiseRule("rand", "14-28", "10-18"),
+                new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "6-14")
+            },
+            true,
+            new[] { 443, 8443, 2083, 2096, 2053 },
+            MobileStrictDisguises,
+            "home"
         ),
         new(
             "tci",
             "مخابرات (TCI)",
-            "TCI (Mokhaberat)",
+            "TCI (Mokhaberat / Fiber)",
             "TCI",
             new[] { 58224 },
             new[] { "telecommunication company of iran", "tci", "mokhaberat", "iran telecom" },
             new[]
             {
                 "خط ثابت (Shatel / TCI)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "ضد فیلتر شدید (MCI / TCI Aggressive)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
                 "حالت سنگین هسته (Fake + WrongSeq + DisOOB)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "178.22.122.100", "185.51.200.2", "10.202.10.202", "78.157.42.100" },
+            new[] { "178.22.122.100", "185.51.200.2", "185.55.226.26", "10.202.10.202", "78.157.42.100" },
             new[] { 2408, 1701, 4500, 500, 894 },
             new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.39.214", "8.47.69" },
             new[]
@@ -188,7 +237,8 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2053, 2083, 2096 },
-            MobileStrictDisguises
+            MobileStrictDisguises,
+            "home"
         ),
         new(
             "shatel",
@@ -200,11 +250,12 @@ public static class IspProfileService
             new[]
             {
                 "خط ثابت (Shatel / TCI)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "تفکیک سبک با تأخیر کم (Low-Latency Split)",
                 "فراگیر ایران (Universal Multi-Split)",
                 "فریب CDN جهانی (Global CDN Fake SNI + OOB)"
             },
-            new[] { "85.15.1.14", "85.15.1.15", "78.157.42.100", "10.202.10.202" },
+            new[] { "85.15.1.14", "85.15.1.15", "78.157.42.100", "185.55.226.26", "10.202.10.202" },
             new[] { 2408, 500, 1701, 4500 },
             new[] { "162.159.192", "162.159.195", "188.114.96", "8.6.112" },
             new[]
@@ -214,7 +265,8 @@ public static class IspProfileService
             },
             false,
             new[] { 443, 8443, 2096, 2083, 2053 },
-            DefaultDisguises
+            DefaultDisguises,
+            "home"
         ),
         new(
             "asiatech",
@@ -226,10 +278,12 @@ public static class IspProfileService
             new[]
             {
                 "آسیاتک و های‌وب (Asiatech / HiWeb / ParsOnline)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
                 "حالت معکوس تطبیقی (Adaptive Disorder)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "78.157.42.100", "78.157.42.101", "10.202.10.202", "178.22.122.100" },
+            new[] { "78.157.42.100", "78.157.42.101", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
             new[] { 2408, 1701, 4500, 894, 500 },
             new[] { "162.159.192", "162.159.195", "188.114.97", "8.34.70" },
             new[]
@@ -239,22 +293,25 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2053, 2096 },
-            DefaultDisguises
+            DefaultDisguises,
+            "home"
         ),
         new(
             "hiweb",
             "های‌وب / پارس‌آنلاین",
             "HiWeb / ParsOnline",
             "HiWeb",
-            new[] { 56402, 16322, 49100 },
+            new[] { 56402, 16322 },
             new[] { "hiweb", "dadeh gostar", "parsonline", "pars online" },
             new[]
             {
                 "آسیاتک و های‌وب (Asiatech / HiWeb / ParsOnline)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
                 "خط ثابت (Shatel / TCI)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "78.157.42.100", "10.202.10.10", "10.202.10.202", "178.22.122.100" },
+            new[] { "78.157.42.100", "10.202.10.10", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
             new[] { 2408, 4500, 1701, 500, 908 },
             new[] { "162.159.192", "188.114.96", "188.114.98", "8.34.146" },
             new[]
@@ -264,22 +321,138 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2083, 2096 },
-            DefaultDisguises
+            DefaultDisguises,
+            "home"
+        ),
+        new(
+            "pishgaman",
+            "پیشگامان (Pishgaman)",
+            "Pishgaman (ADSL / Fiber)",
+            "Pishgaman",
+            new[] { 49100, 34918 },
+            new[] { "pishgaman", "pishgaman toseeh" },
+            new[]
+            {
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
+                "آسیاتک و های‌وب (Asiatech / HiWeb / ParsOnline)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)"
+            },
+            new[] { "78.157.42.100", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
+            new[] { 2408, 1701, 4500, 894, 500 },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.34.70" },
+            new[]
+            {
+                new IspNoiseRule("rand", "10-22", "10-16"),
+                new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
+            },
+            true,
+            new[] { 443, 8443, 2083, 2096 },
+            DefaultDisguises,
+            "home"
+        ),
+        new(
+            "fanava",
+            "فن‌آوا (Fanava)",
+            "Fanava (ADSL / Fiber)",
+            "Fanava",
+            new[] { 41881, 62442, 61036 },
+            new[] { "fanava", "fanava group", "fava" },
+            new[]
+            {
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
+                "ADSL و رسپینا (Respina / Afranet / DisOOB)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+                "فراگیر ایران (Universal Multi-Split)"
+            },
+            new[] { "78.157.42.100", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
+            new[] { 2408, 4500, 1701, 894, 500 },
+            new[] { "162.159.192", "188.114.96", "188.114.97", "162.159.195", "8.6.112" },
+            new[]
+            {
+                new IspNoiseRule("rand", "12-24", "10-16"),
+                new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
+            },
+            true,
+            new[] { 443, 8443, 2053, 2096 },
+            DefaultDisguises,
+            "home"
+        ),
+        new(
+            "respina",
+            "رسپینا / نکسون (Respina)",
+            "Respina (Fiber / Broadband)",
+            "Respina",
+            new[] { 42337 },
+            new[] { "respina", "nexfon" },
+            new[]
+            {
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "ADSL و رسپینا (Respina / Afranet / DisOOB)",
+                "صبانت و فیبر (SabaNet / TLS-Minor + Multi-Split)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+                "فراگمنت آهسته Xray (SabaNet / TIC Strict)"
+            },
+            new[] { "78.157.42.100", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
+            new[] { 4500, 2408, 1701, 894, 908, 500 },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.39.125" },
+            new[]
+            {
+                new IspNoiseRule("rand", "12-26", "10-16"),
+                new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "6-14")
+            },
+            true,
+            new[] { 443, 8443, 2083, 2096 },
+            MobileStrictDisguises,
+            "home"
+        ),
+        new(
+            "afranet",
+            "افرانت (Afranet)",
+            "Afranet (Fiber / Broadband)",
+            "Afranet",
+            new[] { 25184 },
+            new[] { "afranet", "afra net" },
+            new[]
+            {
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "ADSL و رسپینا (Respina / Afranet / DisOOB)",
+                "فیبر و پیشگامان (Fiber / Pishgaman / Fanava)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
+                "فراگیر ایران (Universal Multi-Split)"
+            },
+            new[] { "78.157.42.100", "185.55.226.26", "10.202.10.202", "178.22.122.100" },
+            new[] { 2408, 4500, 1701, 894, 500 },
+            new[] { "162.159.192", "162.159.195", "188.114.97", "8.34.146" },
+            new[]
+            {
+                new IspNoiseRule("rand", "10-22", "10-16"),
+                new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
+            },
+            true,
+            new[] { 443, 8443, 2053, 2096 },
+            DefaultDisguises,
+            "home"
         ),
         new(
             "mobinnet",
             "مبین‌نت (MobinNet)",
-            "MobinNet",
+            "MobinNet (TD-LTE)",
             "MobinNet",
             new[] { 50810 },
             new[] { "mobinnet", "mobin net" },
             new[]
             {
                 "مبین‌نت و زیتل (MobinNet / Zitel / TD-LTE)",
+                "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
+                "میکرو‌فراگمنت عمیق Xray (Deep DPI / ADSL)",
                 "SNI داخلی چندمرحله‌ای (Domestic SNI Cascade)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "10.202.10.202", "78.157.42.100", "10.202.10.10", "178.22.122.100" },
+            new[] { "10.202.10.202", "78.157.42.100", "185.55.226.26", "10.202.10.10", "178.22.122.100" },
             new[] { 1701, 4500, 894, 2408, 500 },
             new[] { "188.114.96", "188.114.97", "162.159.195", "8.35.211" },
             new[]
@@ -289,22 +462,25 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2096 },
-            MobileStrictDisguises
+            MobileStrictDisguises,
+            "tdlte"
         ),
         new(
             "zitel",
             "زیتل (Zitel)",
-            "Zitel",
+            "Zitel (TD-LTE)",
             "Zitel",
             new[] { 206065 },
             new[] { "zitel", "pasargad arian", "fanap" },
             new[]
             {
                 "مبین‌نت و زیتل (MobinNet / Zitel / TD-LTE)",
+                "موبایل و TD-LTE پیشرفته (Micro-TLSRec + TLS-Minor)",
+                "تکه‌سازی زمان‌دار Xray (SabaNet / Fiber)",
                 "حالت معکوس تطبیقی (Adaptive Disorder)",
                 "فراگیر ایران (Universal Multi-Split)"
             },
-            new[] { "78.157.42.100", "10.202.10.202", "178.22.122.100", "10.202.10.10" },
+            new[] { "78.157.42.100", "10.202.10.202", "185.55.226.26", "178.22.122.100", "10.202.10.10" },
             new[] { 2408, 1701, 4500, 908, 500 },
             new[] { "162.159.192", "162.159.195", "188.114.97", "8.39.125" },
             new[]
@@ -314,7 +490,8 @@ public static class IspProfileService
             },
             true,
             new[] { 443, 8443, 2053, 2096 },
-            DefaultDisguises
+            DefaultDisguises,
+            "tdlte"
         )
     };
 
@@ -414,6 +591,9 @@ public static class IspProfileService
                     }
                     string ip = dns.ToString();
                     if (ip.StartsWith("85.15.1.", StringComparison.Ordinal)) return "shatel";
+                    if (ip.StartsWith("89.165.", StringComparison.Ordinal) || ip.StartsWith("188.158.", StringComparison.Ordinal)) return "sabanet";
+                    if (ip.StartsWith("5.202.", StringComparison.Ordinal)) return "pishgaman";
+                    if (ip.StartsWith("77.104.", StringComparison.Ordinal)) return "respina";
                     if (ip.StartsWith("217.218.", StringComparison.Ordinal) || ip.StartsWith("217.219.", StringComparison.Ordinal)) return "tci";
                     if (ip.StartsWith("194.225.", StringComparison.Ordinal) || ip.StartsWith("37.32.", StringComparison.Ordinal)) return "asiatech";
                     if (ip.StartsWith("91.98.", StringComparison.Ordinal)) return "parsonline";
@@ -443,7 +623,7 @@ public static class IspProfileService
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds(2000) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.1");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.4.0");
 
             string json = await client.GetStringAsync("http://ip-api.com/json/?fields=status,as,isp,org", cts.Token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);

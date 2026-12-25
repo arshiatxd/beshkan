@@ -14,12 +14,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Slider
@@ -28,16 +30,20 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.beshkan.app.BuildConfig
@@ -61,9 +67,11 @@ fun SettingsScreen(
     strings: BeshkanStrings,
     settings: AppSettings,
     statusBanner: String,
+    isLocked: Boolean = false,
     onUpdateSettings: (AppSettings) -> Unit,
     onOpenSync: () -> Unit,
     onOpenPrivacy: () -> Unit,
+    onOpenLog: () -> Unit,
     onCopyDiagnostics: () -> Unit,
     onCheckUpdate: () -> Unit
 ) {
@@ -281,15 +289,27 @@ fun SettingsScreen(
         }
 
         SettingsCard(strings.networkSection) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                OptionChip(strings.netAuto, settings.networkProfileMode == NetworkProfileMode.AUTO, { onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.AUTO)) })
-                OptionChip(strings.netCellular, settings.networkProfileMode == NetworkProfileMode.CELLULAR, { onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.CELLULAR)) })
-                OptionChip(strings.netWifi, settings.networkProfileMode == NetworkProfileMode.HOME_WIFI, { onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.HOME_WIFI)) })
+            if (isLocked) {
+                Text(strings.lockedWhileConnected, fontFamily = font, fontSize = 11.5.sp, color = colors.statusWarn)
+                Spacer(Modifier.height(6.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            ToggleSettingRow(strings.includeBrowsers, settings.includeBrowsers) { onUpdateSettings(settings.copy(includeBrowsers = it)) }
-            ToggleSettingRow(strings.allAppsMode, settings.allAppsMode) { onUpdateSettings(settings.copy(allAppsMode = it)) }
-            ToggleSettingRow(strings.soundEnabled, settings.soundEnabled) { onUpdateSettings(settings.copy(soundEnabled = it)) }
+            Column(modifier = Modifier.alpha(if (isLocked) 0.55f else 1f)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OptionChip(strings.netAuto, settings.networkProfileMode == NetworkProfileMode.AUTO, { if (!isLocked) onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.AUTO)) })
+                    OptionChip(strings.netCellular, settings.networkProfileMode == NetworkProfileMode.CELLULAR, { if (!isLocked) onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.CELLULAR)) })
+                    OptionChip(strings.netWifi, settings.networkProfileMode == NetworkProfileMode.HOME_WIFI, { if (!isLocked) onUpdateSettings(settings.copy(networkProfileMode = NetworkProfileMode.HOME_WIFI)) })
+                }
+                Spacer(Modifier.height(8.dp))
+                ToggleSettingRow(strings.includeBrowsers, settings.includeBrowsers, enabled = !isLocked) {
+                    onUpdateSettings(settings.copy(includeBrowsers = it))
+                }
+                ToggleSettingRow(strings.allAppsMode, settings.allAppsMode, enabled = !isLocked) {
+                    onUpdateSettings(settings.copy(allAppsMode = it))
+                }
+            }
+            ToggleSettingRow(strings.soundEnabled, settings.soundEnabled, enabled = true) {
+                onUpdateSettings(settings.copy(soundEnabled = it))
+            }
         }
 
         SettingsCard(strings.syncSection) {
@@ -300,7 +320,10 @@ fun SettingsScreen(
             ActionPillButton(strings.privacyBtn, onClick = onOpenPrivacy, modifier = Modifier.weight(1f))
             ActionPillButton(strings.checkUpdateBtn, onClick = onCheckUpdate, modifier = Modifier.weight(1f))
         }
-        ActionPillButton(strings.diagnosticsBtn, onClick = onCopyDiagnostics, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            ActionPillButton(strings.viewLogBtn, onClick = onOpenLog, accent = true, modifier = Modifier.weight(1f))
+            ActionPillButton(strings.diagnosticsBtn, onClick = onCopyDiagnostics, modifier = Modifier.weight(1f))
+        }
 
         Text(
             text = "Beshkan v${BuildConfig.VERSION_NAME} \u2022 \u00A9 arshiatxd",
@@ -360,7 +383,12 @@ private fun OptionChip(label: String, selected: Boolean, onClick: () -> Unit, mo
 }
 
 @Composable
-private fun ToggleSettingRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun ToggleSettingRow(
+    label: String,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onCheckedChange: (Boolean) -> Unit
+) {
     val colors = LocalBeshkanColors.current
     val font = LocalBeshkanFont.current
     Row(
@@ -373,6 +401,7 @@ private fun ToggleSettingRow(label: String, checked: Boolean, onCheckedChange: (
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            enabled = enabled,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
                 checkedTrackColor = colors.statusOk,
@@ -380,6 +409,83 @@ private fun ToggleSettingRow(label: String, checked: Boolean, onCheckedChange: (
                 uncheckedTrackColor = colors.border
             )
         )
+    }
+}
+
+@Composable
+fun LogViewerModalOverlay(
+    strings: BeshkanStrings,
+    logText: String,
+    onCopy: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = LocalBeshkanColors.current
+    val font = LocalBeshkanFont.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.62f))
+            .clickable(onClick = onDismiss)
+            .padding(14.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 580.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.mainBg)
+                .border(1.5.dp, colors.accent.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                .clickable(enabled = false) {}
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.titleBar)
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                Text(
+                    text = strings.logModalTitle,
+                    fontFamily = font,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.5.sp,
+                    color = colors.titleBarText,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Column(modifier = Modifier.padding(14.dp)) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                            .heightIn(min = 180.dp, max = 420.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.surface)
+                            .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                            .verticalScroll(rememberScrollState())
+                            .horizontalScroll(rememberScrollState())
+                            .padding(10.dp)
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = logText,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 10.5.sp,
+                                lineHeight = 15.sp,
+                                color = colors.primaryText
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    ActionPillButton(strings.close, onClick = onDismiss, modifier = Modifier.weight(1f))
+                    ActionPillButton(strings.diagnosticsBtn, onClick = onCopy, accent = true, modifier = Modifier.weight(1f))
+                }
+            }
+        }
     }
 }
 

@@ -541,11 +541,16 @@ public partial class MainWindow
         }
 
         if (BehaviorGroupBox != null) BehaviorGroupBox.Header = T("تنظیمات اجرایی", "Behavior");
-        if (MinimizeToTrayCheckBox != null) MinimizeToTrayCheckBox.Content = T("کوچک‌سازی در System Tray (جعبه ابزار اعلانات)", "Minimize to System Tray");
+        if (MinimizeToTrayCheckBox != null) MinimizeToTrayCheckBox.Content = T("کوچک‌سازی در System Tray", "Minimize to System Tray");
         if (SoundEnabledCheckBox != null) SoundEnabledCheckBox.Content = T("پخش صدای بشکن هنگام اتصال موفق", "Play snap sound on connect");
-        if (SyncMobileBtn != null) SyncMobileBtn.Content = T("همگام‌سازی موبایل", "Mobile Sync");
-        if (PrivacyBtn != null) PrivacyBtn.Content = T("امنیت و حریم خصوصی", "Privacy & Security");
+        if (SyncMobileBtn != null) SyncMobileBtn.Content = T("سینک موبایل", "Mobile Sync");
+        if (ViewLogBtn != null) ViewLogBtn.Content = T("مشاهده لاگ", "View Log");
+        if (PrivacyBtn != null) PrivacyBtn.Content = T("حریم خصوصی", "Privacy & Security");
         if (CheckUpdateBtn != null) CheckUpdateBtn.Content = T("بررسی آپدیت", "Check Updates");
+        if (LogModalCard != null) LogModalCard.FlowDirection = dir;
+        if (LogModalTitleText != null) LogModalTitleText.Text = T("لاگ اتصال و خطایابی", "Connection & Diagnostic Log");
+        if (CopyLogBtn != null) CopyLogBtn.Content = T("کپی لاگ", "Copy Log");
+        if (CloseLogBtn != null) CloseLogBtn.Content = T("بستن", "Close");
         if (SyncModalCard != null) SyncModalCard.FlowDirection = dir;
         if (SyncTitleText != null) SyncTitleText.Text = T("همگام‌سازی با نسخه اندروید (QR / JSON)", "Sync with Android (QR / JSON)");
         if (SyncCopyCodeBtn != null) SyncCopyCodeBtn.Content = T("کپی کد", "Copy Code");
@@ -627,17 +632,34 @@ public partial class MainWindow
         if (FetchMtprotoBtn != null) FetchMtprotoBtn.Content = T("پروکسی زنده تلگرام (MTProto)", "Live Telegram MTProto");
         if (TelegramSocksBtn != null) TelegramSocksBtn.Content = T("اتصال تلگرام دسکتاپ (1080)", "Telegram Desktop (1080)");
         if (IspPillPanel != null) IspPillPanel.FlowDirection = dir;
-        if (IspPrefixText != null) IspPrefixText.Text = T("اپراتور:", "ISP:");
+        if (IspPrefixText != null) IspPrefixText.Text = T("ISP:", "ISP:");
         UpdateIspBadgeUi();
         if (UseCustomProxyCheckBox != null) UseCustomProxyCheckBox.Content = T("استفاده از کانفیگ سفارشی (Xray / SOCKS5 / HTTP) به‌جای ByeDPI", "Use custom proxy config (Xray / SOCKS5 / HTTP) instead of ByeDPI");
         if (AutoSwitchProxyCheckBox != null) AutoSwitchProxyCheckBox.Content = T("اتوسوییچ خودکار: در صورت عدم اتصال، کانفیگ بعدی تست شود", "Auto-Switch: try next config automatically on failure");
-        if (ConfigsPasteLabelText != null) ConfigsPasteLabelText.Text = T("لینک کانفیگ (vless://, vmess://, trojan://, ss://, socks5://, http://) یا JSON / YAML / Base64:", "Proxy link (vless://, vmess://, trojan://, ss://, socks5://, http://) or JSON / YAML / Base64:");
+        if (ConfigsPasteLabelText != null) ConfigsPasteLabelText.Text = T("لینک کانفیگ، متن کپی‌شده از تلگرام، JSON / YAML یا Base64:", "Proxy link, copied Telegram text, JSON / YAML or Base64:");
         if (AddConfigBtn != null) AddConfigBtn.Content = T("+ افزودن کانفیگ", "+ Add Config");
-        if (ImportConfigFileBtn != null) ImportConfigFileBtn.Content = T("ورود از فایل...", "Import File...");
+        if (ImportConfigFileBtn != null) ImportConfigFileBtn.Content = T("ایمپورت فایل...", "Import File...");
+        if (PingAllConfigsBtn != null) PingAllConfigsBtn.Content = _isPingingAll ? T("توقف پینگ", "Stop Ping") : T("پینگ و سورت", "Ping & Sort");
+        if (RemoveFailedConfigsBtn != null) RemoveFailedConfigsBtn.Content = T("حذف ناموفق‌ها", "Remove Failed");
         if (ClearConfigsBtn != null) ClearConfigsBtn.Content = T("پاک کردن همه", "Clear All");
+        if (ConfigSearchBox != null) ConfigSearchBox.FlowDirection = dir;
+        if (ConfigSearchWatermark != null)
+        {
+            ConfigSearchWatermark.Text = T("جستجوی کانفیگ...", "Search configs...");
+            ConfigSearchWatermark.FlowDirection = dir;
+            ConfigSearchWatermark.HorizontalAlignment = en ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+            ConfigSearchWatermark.Margin = en ? new Thickness(10, 0, 0, 0) : new Thickness(0, 0, 10, 0);
+        }
+        if (ConfigsEmptyText != null)
+        {
+            ConfigsEmptyText.FlowDirection = dir;
+            ConfigsEmptyText.Text = T(
+                "هنوز کانفیگی اضافه نشده. لینک، متن تلگرام، JSON / Clash / Base64 را اینجا پیست یا رها کنید.",
+                "No configs yet. Paste or drop proxy links, Telegram messages, JSON, Clash YAML, or Base64.");
+        }
         if (ConfigsStatusText != null && (_settings.ProxyConfigs?.Count ?? 0) == 0)
         {
-            ConfigsStatusText.Text = T("می‌توانید چند کانفیگ همزمان اضافه کنید، تست بگیرید و بین آن‌ها سوییچ کنید.", "Add multiple configs, test them, and switch or auto-switch anytime.");
+            ConfigsStatusText.Text = T("تا ۵۰۰۰ کانفیگ اضافه کنید، پینگ بگیرید و بر اساس کمترین پینگ سورت کنید.", "Add up to 5,000 configs, ping them, and sort fastest first.");
         }
 
         ApplyShellDirection();
