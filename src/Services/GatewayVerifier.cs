@@ -19,7 +19,7 @@ namespace Beshkan.Services
         private const string GatewayUrl = "https://discord.com/api/v9/gateway";
         private const string UpdaterProbeUrl = "https://stable.dl2.discordapp.net/";
         private const string FallbackUpdaterIp = "34.126.226.51";
-        private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Beshkan/0.3.0";
+        private const string UserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Beshkan/0.3.1";
         private static readonly string[] FallbackCloudflareEdges =
         {
             "162.159.135.232",
@@ -238,12 +238,19 @@ namespace Beshkan.Services
 
             if (id == "telegram")
             {
+                var mtprotoTask = TelegramMtprotoProbe.ProbeAnyDcViaSocks5Async(_socksPort, 3000, token);
                 var webTask = ProbeFirstReachableAsync(new[] { "web.telegram.org", "t.me" }, token);
                 var wsTask = ProbeFirstReachableAsync(new[] { "kws2.web.telegram.org", "venus.web.telegram.org", "pluto.web.telegram.org", "flora.web.telegram.org" }, token);
-                await Task.WhenAll(webTask, wsTask).ConfigureAwait(false);
+                await Task.WhenAll(mtprotoTask, webTask, wsTask).ConfigureAwait(false);
 
+                long mtprotoLatency = mtprotoTask.Result;
                 long webLatency = webTask.Result.LatencyMs;
                 long wsLatency = wsTask.Result.LatencyMs;
+
+                if (mtprotoLatency > 0)
+                {
+                    return (true, mtprotoLatency, "Telegram MTProto DC verified");
+                }
 
                 if (webLatency > 0 && wsLatency > 0)
                 {

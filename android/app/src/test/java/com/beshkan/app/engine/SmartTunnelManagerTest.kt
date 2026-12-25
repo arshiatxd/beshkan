@@ -13,11 +13,13 @@ class SmartTunnelManagerTest {
         val a = WarpCredentials("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "172.16.0.2", "2606:4700:110:8a88::2", intArrayOf(1, 2, 3), "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=")
         val b = WarpCredentials("BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB=", "172.16.0.2", "2606:4700:110:8a88::2", intArrayOf(4, 5, 6), "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=")
         val prof = IspProfileCatalog.getProfile("mci")
-        val json = SmartTunnelManager.buildWarpXrayConfigJson(a, "188.114.96.1:894", b, "162.159.192.1:2408", prof, 10888)
-        assertTrue(json.contains("\"warp-inner\""))
-        assertTrue(json.contains("\"warp-outer\""))
-        assertTrue(json.contains("\"noise-out\""))
-        assertTrue(json.contains("10888"))
+        for (d in DisguiseKind.values()) {
+            val json = SmartTunnelManager.buildWarpXrayConfigJson(a, "188.114.96.1:894", b, "162.159.192.1:2408", prof, 10888, d)
+            assertTrue(json.contains("\"warp-inner\""))
+            assertTrue(json.contains("\"warp-outer\""))
+            assertTrue(json.contains("\"noise-out\""))
+            assertTrue(json.contains("10888"))
+        }
     }
 
     @Test

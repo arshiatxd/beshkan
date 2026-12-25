@@ -1,5 +1,5 @@
 #define MyAppName "Beshkan"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.3.1"
 #define MyAppPublisher "arshiatxd"
 #define MyAppCopyright "Copyright (C) arshiatxd"
 #define MyAppExeName "Beshkan.exe"
@@ -11,7 +11,7 @@ AppVersion={#MyAppVersion}
 AppVerName={#MyAppName} {#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppCopyright={#MyAppCopyright}
-VersionInfoVersion=0.3.0.0
+VersionInfoVersion=0.3.1.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoCopyright={#MyAppCopyright}
 VersionInfoDescription={#MyAppName} Installer

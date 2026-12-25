@@ -6,12 +6,12 @@
 
 **کلاینت سبک، متن‌باز و بدون فیلترشکن برای عبور همزمان دیسکورد، بازی‌ها، شبکه‌های اجتماعی و APIها در ایران**
 
-[![Version](https://img.shields.io/badge/version-0.3.0-0054E3?style=flat-square)](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.0)
+[![Version](https://img.shields.io/badge/version-0.3.1-0054E3?style=flat-square)](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.1)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11%20x64%20%7C%20Android%2012%2B-blue?style=flat-square)](https://github.com/arshiatxd/beshkan)
 [![Runtime](https://img.shields.io/badge/.NET-10%20Desktop-512BD4?style=flat-square)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
 [![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)](LICENSE)
 
-[دانلود نسخه 0.3.0](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.0) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [حریم خصوصی](PRIVACY.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
+[دانلود نسخه 0.3.1](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.1) · [راهنمای اپراتورها](docs/ISP_GUIDE.md) · [افزودن برنامه دلخواه](docs/CUSTOM_APP_GUIDE.md) · [حریم خصوصی](PRIVACY.md) · [گزارش مشکل](https://github.com/arshiatxd/beshkan/issues)
 
 </div>
 
@@ -25,7 +25,7 @@
 
 بشکن بر پایه تجربیات و ارتقاهای فنی **Discord Shield** ساخته و برای استفاده همزمان روی چندین سرویس و اپراتور مختلف ایران گسترش داده شده است.
 
-## ویژگی‌های کلیدی (نسخه 0.3.0)
+## ویژگی‌های کلیدی (نسخه 0.3.1)
 
 - **تونل هوشمند نامحدود برای تلگرام و هوش مصنوعی (Smart Hybrid):** یوتیوب، دیسکورد، اینستاگرام، اسپاتیفای و بازی‌ها با پینگ پایین مستقیم از `ByeDPI / WinDivert` عبور می‌کنند و **تلگرام (تمام رنج IPهای DC)** و **AIها (`ChatGPT`, `Claude`, `Gemini`, `Copilot`, `Cursor`, `HuggingFace`)** به‌صورت خودکار از تونل سه‌لایه و نامحدود عبور می‌کنند:
   1. **WARP-in-WARP + ISP Noise** روی هسته داخلی `Xray 26.3.27` (بدون نیاز به فایل اجرایی اضافه)
@@ -62,7 +62,7 @@
 ### بازی‌ها و لانچرها (۲۷ پروفایل آماده)
 `Steam`، `Counter-Strike 2`، `Dota 2`، `Valorant / Riot Vanguard`، `League of Legends`، `Epic Games / Fortnite`، `Rocket League`، `PUBG: BATTLEGROUNDS`، `Battle.net / Call of Duty`، `Overwatch 2`، `EA App / Apex Legends`، `Minecraft`، `CurseForge / Modrinth`، `Roblox`، `Ubisoft Connect`، `Rainbow Six Siege`، `Rockstar Games Launcher / GTA V`، `FiveM / RedM`، `Genshin Impact / HoYoverse`، `Honkai: Star Rail`، `Wuthering Waves`، `Warframe`، `Dead by Daylight`، `Path of Exile 1 & 2`، `FACEIT`، `GOG Galaxy`، `Xbox / Game Pass PC`
 
-## نسخه اندروید (`v0.3.0`)
+## نسخه اندروید (`v0.3.1`)
 
 - **طراحی هماهنگ با ویندوز XP Luna و تمام ۱۰ تم دسکتاپ:** رابط Jetpack Compose مدرن با دکمه بشکن دایره‌ای مرکزی (کاملاً مرکزشده و همراه با انیمیشن کامل ۶ فریمی بشکن هنگام اتصال)، چیپ انتخاب دستی **ISP**، انتخابگر همزمان دیسکورد/بازی‌ها/اجتماعی و نوار پایین ۵ تبی (اتصال، بازی‌ها، اجتماعی، کانفیگ‌ها، تنظیمات — بدون نشان زنده سبز روی هدر).
 - **تونل هوشمند نامحدود + کانفیگ‌های Xray/V2Ray داخلی:** مجهز به `libbyedpi.so` + `libhev-socks5-tunnel.so` + `libxray.so` (هر سه معماری `arm64-v8a` / `armeabi-v7a` / `x86_64`، پشتیبانی از اندروید ۱۲ تا ۱۶) با قابلیت ایمپورت فایل، اشتراک‌گذاری مستقیم (`ACTION_SEND` / `ACTION_VIEW`)، Auto-Switch، اسکنر Clean IP کلودفلر و MTProto زنده.
@@ -73,18 +73,18 @@
 ## پیش‌نیازها و نصب
 
 1. **ویندوز:** [Microsoft .NET 10 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) را نصب کرده و **`BeshkanSetup.exe`** را اجرا کنید (برای عملکرد کامل WinDivert با دسترسی Administrator اجرا شود).
-2. **اندروید (۱۲+ / ۸+):** فایل **`Beshkan-v0.3.0-android.apk`** را از بخش [Releases](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.0) دانلود و نصب نمایید.
+2. **اندروید (۱۲+ / ۸+):** فایل **`Beshkan-v0.3.1-android.apk`** را از بخش [Releases](https://github.com/arshiatxd/beshkan/releases/tag/v0.3.1) دانلود و نصب نمایید.
 
-### اطلاعات فایل‌های نسخه `0.3.0`
-- **نسخه اندروید (`Beshkan-v0.3.0-android.apk`):**
-  - حجم: `41,773,288` بایت (~39.84 MB)
-  - SHA-256: `770D3B84A0F551260992EE0372318C78AA8A0444EA87F0EF13311A253738A07D`
+### اطلاعات فایل‌های نسخه `0.3.1`
+- **نسخه اندروید (`Beshkan-v0.3.1-android.apk`):**
+  - حجم: `41,791,660` بایت (~39.86 MB)
+  - SHA-256: `D8087B8E7D37D052847EA50A235CE3C59C3682B851777B3407F4EF4F9B789592`
 - **نصاب ویندوز (`BeshkanSetup.exe`):**
-  - حجم: `12,482,591` بایت (~11.90 MB)
-  - SHA-256: `D3D2F5999B0BABCD7612017940590924A93084F16DB67935F36C2FA5DACD3AC8`
-- **نسخه قابل حمل ویندوز (`Beshkan-v0.3.0-win-x64.zip`):**
-  - حجم: `15,001,805` بایت (~14.31 MB)
-  - SHA-256: `208A7C05148F6E6C9A73936FD33B30435EE67836E2BC834D37E64B1537709B3B`
+  - حجم: `12,500,159` بایت (~11.92 MB)
+  - SHA-256: `2A1FBA11E842DDEFEA1BD6097ED0ACBB2EA32BDCD5C2AF75B5612514008A8C99`
+- **نسخه قابل حمل ویندوز (`Beshkan-v0.3.1-win-x64.zip`):**
+  - حجم: `15,026,229` بایت (~14.33 MB)
+  - SHA-256: `5675077DD7252BB3E804B6A33FFAECCCBA5F46C75FD22B7D5AFD33A2193DC65C`
 
 ## ساخت از سورس (Build from Source)
 

@@ -53,7 +53,11 @@ class GatewayVerifier(private val socksPort: Int = 1080) {
     private suspend fun verifyFallbackTarget(activeSocialIds: Set<String>, fallbackDomains: List<String>): VerifyResult = withContext(Dispatchers.IO) {
         val candidates = mutableListOf<String>()
         if (activeSocialIds.contains("youtube")) candidates.add("https://www.youtube.com/generate_204")
-        if (activeSocialIds.contains("telegram")) candidates.add("https://web.telegram.org/")
+        if (activeSocialIds.contains("telegram")) {
+            val mtpMs = TelegramMtprotoProbe.probeAnyDcViaSocks5(socksPort, 3000)
+            if (mtpMs > 0L) return@withContext VerifyResult(true, mtpMs, "Telegram MTProto DC verified")
+            candidates.add("https://web.telegram.org/")
+        }
         if (activeSocialIds.contains("instagram")) candidates.add("https://www.instagram.com/")
         if (activeSocialIds.contains("spotify")) candidates.add("https://i.scdn.co/")
         for (d in fallbackDomains.take(3)) {

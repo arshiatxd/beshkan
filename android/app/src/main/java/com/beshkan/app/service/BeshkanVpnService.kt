@@ -31,6 +31,9 @@ import com.beshkan.app.engine.ProxyTransportKind
 import com.beshkan.app.engine.ProxyUriParser
 import com.beshkan.app.engine.SmartTunnelManager
 import com.beshkan.app.engine.SocksRelayServer
+import com.beshkan.app.engine.TelegramMtprotoProbe
+import com.beshkan.app.engine.TunnelStallDetector
+import com.beshkan.app.engine.WarpRouteBook
 import com.beshkan.app.engine.XrayRunner
 import com.beshkan.app.model.ConnectionPhase
 import com.beshkan.app.model.NetworkProfileMode
@@ -51,6 +54,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 class BeshkanVpnService : VpnService() {
@@ -63,6 +67,9 @@ class BeshkanVpnService : VpnService() {
     private val diagnostics = DiagnosticTracker()
     private val xrayRunner = XrayRunner()
     private val smartTunnelXray = XrayRunner()
+    private val smartTunnelStall = TunnelStallDetector()
+    private val rotatingSmartTunnel = AtomicBoolean(false)
+    @Volatile private var activeIspProfile = IspProfileCatalog.profiles.first()
     private lateinit var store: BeshkanStore
     private lateinit var scanner: DeviceAppScanner
 
@@ -342,6 +349,8 @@ class BeshkanVpnService : VpnService() {
                     } else {
                         IspProfileCatalog.getProfile(settings.selectedIspId)
                     }
+                    activeIspProfile = activeIsp
+                    smartTunnelStall.reset()
                     relay.setAutoFailoverToSecondary(settings.autoFailoverToTunnel)
                     relay.clearTunnelFailoverHosts()
                     relay.setSecondaryTunnelPort(0)
@@ -698,6 +707,51 @@ class BeshkanVpnService : VpnService() {
                         if (it.phase != ConnectionPhase.CONNECTED) it else it.copy(latencyMs = ms)
                     }
                     updateNotification("Connected \u2022 $ms ms", "$strategyShort \u2022 $networkLabel", includeDisconnect = true)
+                }
+
+                val relay = socksRelay
+                if (relay != null && smartTunnelXray.isRunning() && relay.getSecondaryTunnelPort() > 0) {
+                    val tunStats = try { TProxyNative.getTunnelStats() } catch (_: Throwable) { LongArray(4) }
+                    val tx = if (tunStats.isNotEmpty()) tunStats[0] else 0L
+                    val rx = if (tunStats.size >= 3) tunStats[2] else 0L
+                    val trafficStalled = smartTunnelStall.updateTraffic(System.currentTimeMillis(), rx, tx)
+                    val tgProbe = TelegramMtprotoProbe.probeAnyDcViaSocks5(relay.getSecondaryTunnelPort(), 3000)
+                    val probeStalled = smartTunnelStall.recordProbeResult(tgProbe > 0L)
+
+                    if ((trafficStalled || probeStalled) && rotatingSmartTunnel.compareAndSet(false, true)) {
+                        try {
+                            val curSettings = store.loadSettings()
+                            val isp = activeIspProfile
+                            val book = WarpRouteBook.fromJson(curSettings.routeBookByIsp[isp.id])
+                            val prevEp = curSettings.warpEndpointsByIsp[isp.id]
+                            val primaryDisguise = isp.preferredDisguises.firstOrNull() ?: com.beshkan.app.engine.DisguiseKind.QUIC
+                            if (!prevEp.isNullOrBlank()) {
+                                book.recordFailure(prevEp, primaryDisguise)
+                            }
+                            val rbMap = curSettings.routeBookByIsp.toMutableMap()
+                            rbMap[isp.id] = book.toJson()
+                            val nextSettings = curSettings.copy(routeBookByIsp = rbMap)
+                            smartTunnelXray.stop()
+                            val bootstrap = if (relay.getBackendPort() > 0) LOCAL_SOCKS_PORT else null
+                            val tRes = SmartTunnelManager.startSmartTunnel(
+                                nativeLibDir = applicationInfo.nativeLibraryDir,
+                                cacheDir = cacheDir,
+                                settings = nextSettings,
+                                profile = isp,
+                                bootstrapSocksPort = bootstrap,
+                                runner = smartTunnelXray,
+                                datagramProtector = { protect(it) },
+                                socketProtector = { protect(it) }
+                            )
+                            store.saveSettings(tRes.updatedSettings)
+                            if (tRes.success && _uiState.value.phase == ConnectionPhase.CONNECTED) {
+                                relay.setSecondaryTunnelPort(tRes.tunnelPort)
+                            }
+                            smartTunnelStall.reset()
+                        } finally {
+                            rotatingSmartTunnel.set(false)
+                        }
+                    }
                 }
             }
         }

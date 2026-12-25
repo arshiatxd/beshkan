@@ -60,7 +60,8 @@ data class AppSettings(
     val publicFallbackEnabled: Boolean = true,
     val warpAccountAJson: String = "",
     val warpAccountBJson: String = "",
-    val warpEndpointsByIsp: Map<String, String> = emptyMap()
+    val warpEndpointsByIsp: Map<String, String> = emptyMap(),
+    val routeBookByIsp: Map<String, String> = emptyMap()
 )
 
 data class ThemePreset(

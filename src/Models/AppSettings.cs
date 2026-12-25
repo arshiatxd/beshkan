@@ -45,4 +45,5 @@ public sealed class AppSettings
     public string WarpAccountAJson { get; set; } = string.Empty;
     public string WarpAccountBJson { get; set; } = string.Empty;
     public Dictionary<string, string> WarpEndpointsByIsp { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    public Dictionary<string, string> RouteBookByIsp { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }

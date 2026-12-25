@@ -28,6 +28,9 @@ public partial class MainWindow : Window
     private readonly KernelShieldService _kernelShield;
     private readonly CustomProxyService _customProxy = new();
     private readonly CustomProxyService _smartTunnelProxy = new();
+    private readonly TunnelStallDetector _smartTunnelStall = new();
+    private IspProfile _activeIspProfile = IspProfileService.Profiles[0];
+    private int _rotatingSmartTunnel;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private int _isProcessing;
     private bool _isConnected;
@@ -337,6 +340,8 @@ public partial class MainWindow : Window
             var activeIsp = string.Equals(_settings.SelectedIspId, "auto", StringComparison.OrdinalIgnoreCase)
                 ? await IspProfileService.DetectIspAsync(token)
                 : IspProfileService.GetProfile(_settings.SelectedIspId);
+            _activeIspProfile = activeIsp;
+            _smartTunnelStall.Reset();
             UpdateIspBadgeUi(activeIsp);
             _dnsService.SetPreferredAntiSanctionDns(activeIsp.PreferredAntiSanctionDns);
 
@@ -1380,6 +1385,48 @@ public partial class MainWindow : Window
                             }
                         });
                     }
+
+                    if (_isConnected && _smartTunnelProxy.IsRunning && _socksRelay.SecondaryTunnelPort > 0)
+                    {
+                        int secPort = _socksRelay.SecondaryTunnelPort;
+                        long tgProbe = await TelegramMtprotoProbe.ProbeAnyDcViaSocks5Async(secPort, 3000, token).ConfigureAwait(false);
+                        bool tunnelOk = tgProbe > 0;
+                        if (_smartTunnelStall.RecordProbeResult(tunnelOk) &&
+                            Interlocked.CompareExchange(ref _rotatingSmartTunnel, 1, 0) == 0)
+                        {
+                            try
+                            {
+                                _settings.RouteBookByIsp ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                                var book = WarpRouteBook.FromJson(_settings.RouteBookByIsp.TryGetValue(_activeIspProfile.Id, out string? bJson) ? bJson : null);
+                                if (_settings.WarpEndpointsByIsp != null &&
+                                    _settings.WarpEndpointsByIsp.TryGetValue(_activeIspProfile.Id, out string? curEp) &&
+                                    !string.IsNullOrWhiteSpace(curEp))
+                                {
+                                    book.RecordFailure(curEp, _activeIspProfile.PreferredDisguises[0]);
+                                    _settings.RouteBookByIsp[_activeIspProfile.Id] = book.ToJson();
+                                }
+                                _smartTunnelProxy.Stop();
+                                int? bootstrap = _socksRelay.BackendPort > 0 ? _socksRelay.ListenPort : null;
+                                var (rOk, rPort, _, _, _) = await SmartTunnelService.StartSmartTunnelAsync(
+                                    _coreDir,
+                                    _settings,
+                                    _activeIspProfile,
+                                    bootstrap,
+                                    _smartTunnelProxy,
+                                    token).ConfigureAwait(false);
+                                if (rOk && _isConnected)
+                                {
+                                    _socksRelay.SecondaryTunnelPort = rPort;
+                                    SettingsStore.SaveSettings(_settings);
+                                }
+                                _smartTunnelStall.Reset();
+                            }
+                            finally
+                            {
+                                Interlocked.Exchange(ref _rotatingSmartTunnel, 0);
+                            }
+                        }
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -1522,7 +1569,7 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.3.0",
+            Text = "Beshkan v0.3.1",
             Icon = LoadTrayIcon(),
             Visible = true
         };

@@ -26,10 +26,35 @@ public sealed record IspProfile(
     string[] PreferredWarpPrefixes,
     IspNoiseRule[] WarpNoises,
     bool PreferWarpInWarp,
-    int[] PreferredMtprotoPorts);
+    int[] PreferredMtprotoPorts,
+    DisguiseKind[] PreferredDisguises);
 
 public static class IspProfileService
 {
+    public static readonly int[] AllWarpPorts =
+    [
+        500, 854, 859, 864, 878, 880, 890, 891, 894, 903, 908, 928, 934, 939, 942, 943, 945, 946,
+        955, 968, 987, 988, 1002, 1010, 1014, 1018, 1070, 1074, 1180, 1387, 1701, 1843, 2371, 2408,
+        2506, 3138, 3476, 3581, 3854, 4177, 4198, 4233, 4500, 5279, 5956, 7103, 7152, 7156, 7281,
+        7559, 8319, 8742, 8854, 8886
+    ];
+
+    public static readonly string[] AllConsumerWarpPrefixes =
+    [
+        "162.159.192", "162.159.195",
+        "188.114.96", "188.114.97", "188.114.98", "188.114.99",
+        "8.6.112", "8.34.70", "8.34.146", "8.35.211", "8.39.125", "8.39.204", "8.39.214", "8.47.69"
+    ];
+
+    private static readonly DisguiseKind[] MobileStrictDisguises =
+        [DisguiseKind.Quic, DisguiseKind.Stun, DisguiseKind.Dns, DisguiseKind.Sip, DisguiseKind.Heavy];
+
+    private static readonly DisguiseKind[] StunFirstDisguises =
+        [DisguiseKind.Stun, DisguiseKind.Quic, DisguiseKind.Dns, DisguiseKind.Sip, DisguiseKind.Heavy];
+
+    private static readonly DisguiseKind[] DefaultDisguises =
+        [DisguiseKind.Quic, DisguiseKind.Dns, DisguiseKind.Stun, DisguiseKind.Sip, DisguiseKind.Heavy];
+
     private static readonly object CacheLock = new();
     private static (DateTime UtcTime, string IspId) _cachedDetection = (DateTime.MinValue, "auto");
 
@@ -51,14 +76,15 @@ public static class IspProfileService
             },
             new[] { "78.157.42.100", "10.202.10.202", "10.202.10.10", "178.22.122.100" },
             new[] { 2408, 1701, 4500, 500, 894, 908 },
-            new[] { "162.159.192", "162.159.193", "162.159.195", "188.114.96", "188.114.97" },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.6.112", "8.34.70" },
             new[]
             {
                 new IspNoiseRule("rand", "10-20", "10-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2096, 2083, 2053 }
+            new[] { 443, 8443, 2096, 2083, 2053 },
+            DefaultDisguises
         ),
         new(
             "mci",
@@ -76,7 +102,7 @@ public static class IspProfileService
             },
             new[] { "10.202.10.202", "10.202.10.102", "10.202.10.10", "78.157.42.100" },
             new[] { 894, 908, 1701, 4500, 500, 2408 },
-            new[] { "188.114.96", "188.114.97", "188.114.98", "162.159.195", "162.159.192" },
+            new[] { "188.114.96", "188.114.97", "188.114.98", "162.159.195", "162.159.192", "8.34.146" },
             new[]
             {
                 new IspNoiseRule("rand", "12-28", "10-18"),
@@ -84,7 +110,8 @@ public static class IspProfileService
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2083, 2096 }
+            new[] { 443, 8443, 2083, 2096 },
+            MobileStrictDisguises
         ),
         new(
             "irancell",
@@ -102,14 +129,15 @@ public static class IspProfileService
             },
             new[] { "10.202.10.10", "10.202.10.11", "78.157.42.100", "10.202.10.202" },
             new[] { 4500, 1701, 2408, 500, 908, 894 },
-            new[] { "162.159.193", "162.159.192", "188.114.96", "188.114.99" },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.99", "8.35.211", "8.39.125" },
             new[]
             {
                 new IspNoiseRule("rand", "16-32", "10-20"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "8-15")
             },
             true,
-            new[] { 443, 8443, 2053, 2096 }
+            new[] { 443, 8443, 2053, 2096 },
+            StunFirstDisguises
         ),
         new(
             "rightel",
@@ -126,14 +154,15 @@ public static class IspProfileService
             },
             new[] { "10.202.10.10", "78.157.42.100", "178.22.122.100", "10.202.10.202" },
             new[] { 2408, 4500, 1701, 500, 894 },
-            new[] { "162.159.192", "188.114.97", "162.159.195" },
+            new[] { "162.159.192", "188.114.97", "162.159.195", "8.39.204" },
             new[]
             {
                 new IspNoiseRule("rand", "10-24", "10-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2096 }
+            new[] { 443, 8443, 2096 },
+            StunFirstDisguises
         ),
         new(
             "tci",
@@ -151,14 +180,15 @@ public static class IspProfileService
             },
             new[] { "178.22.122.100", "185.51.200.2", "10.202.10.202", "78.157.42.100" },
             new[] { 2408, 1701, 4500, 500, 894 },
-            new[] { "162.159.192", "162.159.193", "188.114.96", "188.114.97" },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "188.114.97", "8.39.214", "8.47.69" },
             new[]
             {
                 new IspNoiseRule("rand", "14-26", "10-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "6-14")
             },
             true,
-            new[] { 443, 8443, 2053, 2083, 2096 }
+            new[] { 443, 8443, 2053, 2083, 2096 },
+            MobileStrictDisguises
         ),
         new(
             "shatel",
@@ -176,14 +206,15 @@ public static class IspProfileService
             },
             new[] { "85.15.1.14", "85.15.1.15", "78.157.42.100", "10.202.10.202" },
             new[] { 2408, 500, 1701, 4500 },
-            new[] { "162.159.192", "162.159.193", "188.114.96" },
+            new[] { "162.159.192", "162.159.195", "188.114.96", "8.6.112" },
             new[]
             {
                 new IspNoiseRule("rand", "8-18", "8-14"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-10")
             },
             false,
-            new[] { 443, 8443, 2096, 2083, 2053 }
+            new[] { 443, 8443, 2096, 2083, 2053 },
+            DefaultDisguises
         ),
         new(
             "asiatech",
@@ -200,14 +231,15 @@ public static class IspProfileService
             },
             new[] { "78.157.42.100", "78.157.42.101", "10.202.10.202", "178.22.122.100" },
             new[] { 2408, 1701, 4500, 894, 500 },
-            new[] { "162.159.193", "162.159.195", "188.114.97" },
+            new[] { "162.159.192", "162.159.195", "188.114.97", "8.34.70" },
             new[]
             {
                 new IspNoiseRule("rand", "10-20", "10-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2053, 2096 }
+            new[] { 443, 8443, 2053, 2096 },
+            DefaultDisguises
         ),
         new(
             "hiweb",
@@ -224,14 +256,15 @@ public static class IspProfileService
             },
             new[] { "78.157.42.100", "10.202.10.10", "10.202.10.202", "178.22.122.100" },
             new[] { 2408, 4500, 1701, 500, 908 },
-            new[] { "162.159.192", "188.114.96", "188.114.98" },
+            new[] { "162.159.192", "188.114.96", "188.114.98", "8.34.146" },
             new[]
             {
                 new IspNoiseRule("rand", "10-22", "10-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2083, 2096 }
+            new[] { 443, 8443, 2083, 2096 },
+            DefaultDisguises
         ),
         new(
             "mobinnet",
@@ -248,14 +281,15 @@ public static class IspProfileService
             },
             new[] { "10.202.10.202", "78.157.42.100", "10.202.10.10", "178.22.122.100" },
             new[] { 1701, 4500, 894, 2408, 500 },
-            new[] { "188.114.96", "188.114.97", "162.159.195" },
+            new[] { "188.114.96", "188.114.97", "162.159.195", "8.35.211" },
             new[]
             {
                 new IspNoiseRule("rand", "12-26", "10-18"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "6-14")
             },
             true,
-            new[] { 443, 8443, 2096 }
+            new[] { 443, 8443, 2096 },
+            MobileStrictDisguises
         ),
         new(
             "zitel",
@@ -272,14 +306,15 @@ public static class IspProfileService
             },
             new[] { "78.157.42.100", "10.202.10.202", "178.22.122.100", "10.202.10.10" },
             new[] { 2408, 1701, 4500, 908, 500 },
-            new[] { "162.159.192", "162.159.195", "188.114.97" },
+            new[] { "162.159.192", "162.159.195", "188.114.97", "8.39.125" },
             new[]
             {
                 new IspNoiseRule("rand", "10-24", "8-16"),
                 new IspNoiseRule("base64", "7nQBAAABAAAAAAAABnQtcmluZwZtc2VkZ2UDbmV0AAABAAE=", "5-12")
             },
             true,
-            new[] { 443, 8443, 2053, 2096 }
+            new[] { 443, 8443, 2053, 2096 },
+            DefaultDisguises
         )
     };
 
@@ -408,7 +443,7 @@ public static class IspProfileService
         try
         {
             using var client = new HttpClient { Timeout = TimeSpan.FromMilliseconds(2000) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.0");
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.1");
 
             string json = await client.GetStringAsync("http://ip-api.com/json/?fields=status,as,isp,org", cts.Token).ConfigureAwait(false);
             using var doc = JsonDocument.Parse(json);

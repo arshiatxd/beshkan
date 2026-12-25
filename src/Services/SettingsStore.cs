@@ -198,6 +198,9 @@ public static class SettingsStore
         s.WarpEndpointsByIsp = s.WarpEndpointsByIsp == null
             ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
             : new Dictionary<string, string>(s.WarpEndpointsByIsp, StringComparer.OrdinalIgnoreCase);
+        s.RouteBookByIsp = s.RouteBookByIsp == null
+            ? new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(s.RouteBookByIsp, StringComparer.OrdinalIgnoreCase);
     }
 
     public static void SaveSettings(AppSettings settings, string? filePath = null)

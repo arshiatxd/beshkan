@@ -35,8 +35,15 @@ public sealed record MtprotoProxyItem(
 public static class SmartTunnelService
 {
     private const string DefaultWarpPeerPubKey = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
+    private static readonly string[] WarpApiHosts =
+    [
+        "zero-trust-client.cloudflareclient.com",
+        "api.cloudflareclient.com"
+    ];
+
     private static readonly string[] MtprotoFeedUrls =
     [
+        "https://raw.githubusercontent.com/SoliSpirit/mtproto/master/verified.txt",
         "https://raw.githubusercontent.com/tgmtproxy/telegram-mtproto-proxy-list/main/proxies.txt",
         "https://raw.githubusercontent.com/SoliSpirit/mtproto/master/all_proxies.txt",
         "https://raw.githubusercontent.com/Grim1313/mtproto-for-telegram/master/all_proxies.txt"
@@ -49,56 +56,78 @@ public static class SmartTunnelService
         "https://raw.githubusercontent.com/mahdibland/ShadowsocksAggregator/master/sub/sub_merge.txt"
     ];
 
+    private static readonly string[] WellKnownWarpEndpoints =
+    [
+        "162.159.192.1:2408",
+        "162.159.195.1:500",
+        "188.114.97.1:4500",
+        "162.159.192.5:1701",
+        "8.6.112.1:2408",
+        "8.34.70.1:4500"
+    ];
+
     private static readonly HashSet<int> PreferredTcpPorts = [443, 8443, 2053, 2083, 2096, 80, 8080];
 
     public static async Task<(string PrivateKey, string PublicKey)?> GenerateX25519Async(string coreDir, CancellationToken token)
     {
         string xrayPath = Path.Combine(coreDir, "xray.exe");
-        if (!File.Exists(xrayPath))
+        if (File.Exists(xrayPath))
         {
-            return null;
+            try
+            {
+                var psi = new ProcessStartInfo
+                {
+                    FileName = xrayPath,
+                    Arguments = "x25519",
+                    WorkingDirectory = coreDir,
+                    CreateNoWindow = true,
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                };
+
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    string output = await proc.StandardOutput.ReadToEndAsync(token).ConfigureAwait(false);
+                    await proc.WaitForExitAsync(token).ConfigureAwait(false);
+
+                    string priv = string.Empty;
+                    string pub = string.Empty;
+                    foreach (string rawLine in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        string line = rawLine.Trim();
+                        int colon = line.IndexOf(':');
+                        if (colon < 0) continue;
+                        string key = line[..colon].Trim();
+                        string val = line[(colon + 1)..].Trim();
+                        if (key.Contains("Private", StringComparison.OrdinalIgnoreCase))
+                        {
+                            priv = NormalizeBase64Key(val);
+                        }
+                        else if (key.Contains("Public", StringComparison.OrdinalIgnoreCase))
+                        {
+                            pub = NormalizeBase64Key(val);
+                        }
+                    }
+
+                    if (priv.Length > 0 && pub.Length > 0)
+                    {
+                        return (priv, pub);
+                    }
+                }
+            }
+            catch
+            {
+            }
         }
 
         try
         {
-            var psi = new ProcessStartInfo
-            {
-                FileName = xrayPath,
-                Arguments = "x25519",
-                WorkingDirectory = coreDir,
-                CreateNoWindow = true,
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            };
-
-            using var proc = Process.Start(psi);
-            if (proc == null) return null;
-
-            string output = await proc.StandardOutput.ReadToEndAsync(token).ConfigureAwait(false);
-            await proc.WaitForExitAsync(token).ConfigureAwait(false);
-
-            string priv = string.Empty;
-            string pub = string.Empty;
-            foreach (string rawLine in output.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
-            {
-                string line = rawLine.Trim();
-                int colon = line.IndexOf(':');
-                if (colon < 0) continue;
-                string key = line[..colon].Trim();
-                string val = line[(colon + 1)..].Trim();
-                if (key.Contains("Private", StringComparison.OrdinalIgnoreCase))
-                {
-                    priv = NormalizeBase64Key(val);
-                }
-                else if (key.Contains("Public", StringComparison.OrdinalIgnoreCase))
-                {
-                    pub = NormalizeBase64Key(val);
-                }
-            }
-
-            return priv.Length > 0 && pub.Length > 0 ? (priv, pub) : null;
+            byte[] privBytes = WarpCrypto.GeneratePrivateKey();
+            byte[] pubBytes = WarpCrypto.X25519Dh(privBytes);
+            return (Convert.ToBase64String(privBytes), Convert.ToBase64String(pubBytes));
         }
         catch
         {
@@ -117,7 +146,16 @@ public static class SmartTunnelService
             return null;
         }
 
-        string bodyJson = JsonSerializer.Serialize(new
+        foreach (string host in WarpApiHosts)
+        {
+            var v0iCreds = await TryRegisterV0iAsync(host, keys.Value, bootstrapSocksPort, token).ConfigureAwait(false);
+            if (v0iCreds != null)
+            {
+                return v0iCreds;
+            }
+        }
+
+        string legacyBody = JsonSerializer.Serialize(new
         {
             key = keys.Value.PublicKey,
             install_id = string.Empty,
@@ -128,84 +166,59 @@ public static class SmartTunnelService
             locale = "en_US"
         });
 
-        string? response = await PostWithOptionalProxyAsync(
-            "https://api.cloudflareclient.com/v0a2158/reg",
-            bodyJson,
-            bootstrapSocksPort,
-            token).ConfigureAwait(false);
-
-        if (string.IsNullOrWhiteSpace(response))
+        foreach (string host in WarpApiHosts)
         {
-            return null;
-        }
+            string? response = await SendJsonWithStrategiesAsync(
+                HttpMethod.Post,
+                $"https://{host}/v0a2158/reg",
+                legacyBody,
+                null,
+                "okhttp/3.12.1",
+                "a-6.11-2223",
+                bootstrapSocksPort,
+                token).ConfigureAwait(false);
 
-        try
-        {
-            using var doc = JsonDocument.Parse(response);
-            var cfg = doc.RootElement.GetProperty("config");
-            string clientId = cfg.TryGetProperty("client_id", out var cidEl) ? cidEl.GetString() ?? string.Empty : string.Empty;
-            var addrs = cfg.GetProperty("interface").GetProperty("addresses");
-            string v4 = addrs.TryGetProperty("v4", out var v4El) ? v4El.GetString() ?? "172.16.0.2" : "172.16.0.2";
-            string v6 = addrs.TryGetProperty("v6", out var v6El) ? v6El.GetString() ?? "2606:4700:110:8a88::2" : "2606:4700:110:8a88::2";
-            string peerPub = DefaultWarpPeerPubKey;
-            if (cfg.TryGetProperty("peers", out var peersEl) && peersEl.GetArrayLength() > 0)
+            if (string.IsNullOrWhiteSpace(response))
             {
-                var p0 = peersEl[0];
-                if (p0.TryGetProperty("public_key", out var pkEl))
-                {
-                    peerPub = pkEl.GetString() ?? DefaultWarpPeerPubKey;
-                }
+                continue;
             }
 
-            int[] reserved = [0, 0, 0];
-            if (clientId.Length > 0)
+            var parsed = ParseWarpConfigResponse(response, keys.Value.PrivateKey);
+            if (parsed != null)
             {
-                try
-                {
-                    byte[] rawCid = Convert.FromBase64String(clientId);
-                    if (rawCid.Length >= 3)
-                    {
-                        reserved = [rawCid[0], rawCid[1], rawCid[2]];
-                    }
-                }
-                catch
-                {
-                }
+                return parsed;
             }
+        }
 
-            return new WarpCredentials(keys.Value.PrivateKey, v4, v6, reserved, peerPub);
-        }
-        catch
-        {
-            return null;
-        }
+        return null;
     }
 
     public static async Task<List<(string Endpoint, long RttMs)>> ScanCleanWarpEndpointsAsync(
         IspProfile profile,
         int maxResults,
-        CancellationToken token)
+        CancellationToken token,
+        WarpCredentials? creds = null,
+        WarpRouteBook? routeBook = null,
+        DisguiseKind? preferredDisguise = null)
     {
         var rng = new Random();
+        var orderedPrefixes = new List<string>();
+        var seenPrefix = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (string p in profile.PreferredWarpPrefixes)
+        {
+            if (seenPrefix.Add(p)) orderedPrefixes.Add(p);
+        }
+        foreach (string p in IspProfileService.AllConsumerWarpPrefixes)
+        {
+            if (seenPrefix.Add(p)) orderedPrefixes.Add(p);
+        }
+
         var candidates = new List<(string Ip, int Port)>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         int[] sampleHosts = [1, 2, 3, 5, 7, 10, 15, 24, 38, 65, 101, 137, 192, 200];
 
-        foreach (string prefix in profile.PreferredWarpPrefixes)
-        {
-            for (int i = 0; i < 3; i++)
-            {
-                int host = sampleHosts[rng.Next(sampleHosts.Length)];
-                string ip = $"{prefix}.{host}";
-                int port = profile.PreferredWarpPorts[i % profile.PreferredWarpPorts.Length];
-                if (seen.Add($"{ip}:{port}"))
-                {
-                    candidates.Add((ip, port));
-                }
-            }
-        }
-
-        foreach (string fixedEp in new[] { "162.159.192.1:2408", "162.159.193.10:1701", "162.159.195.1:4500", "188.114.96.1:894", "188.114.97.2:500", "188.114.98.1:908" })
+        foreach (string fixedEp in WellKnownWarpEndpoints)
         {
             if (seen.Add(fixedEp))
             {
@@ -214,21 +227,72 @@ public static class SmartTunnelService
             }
         }
 
-        var results = new List<(string Endpoint, long RttMs)>();
-        var resultsLock = new object();
-        using var gate = new SemaphoreSlim(12);
+        foreach (string prefix in orderedPrefixes)
+        {
+            for (int i = 0; i < 2; i++)
+            {
+                int host = sampleHosts[rng.Next(sampleHosts.Length)];
+                string ip = $"{prefix}.{host}";
+                int port = i == 0 && profile.PreferredWarpPorts.Length > 0
+                    ? profile.PreferredWarpPorts[rng.Next(profile.PreferredWarpPorts.Length)]
+                    : IspProfileService.AllWarpPorts[rng.Next(IspProfileService.AllWarpPorts.Length)];
+                if (seen.Add($"{ip}:{port}"))
+                {
+                    candidates.Add((ip, port));
+                }
+            }
+        }
 
-        var tasks = candidates.Take(36).Select(async cand =>
+        byte[] privKey;
+        if (creds != null && !string.IsNullOrWhiteSpace(creds.PrivateKey))
+        {
+            try
+            {
+                privKey = Convert.FromBase64String(NormalizeBase64Key(creds.PrivateKey));
+                if (privKey.Length != 32) privKey = WarpCrypto.GeneratePrivateKey();
+            }
+            catch
+            {
+                privKey = WarpCrypto.GeneratePrivateKey();
+            }
+        }
+        else
+        {
+            privKey = WarpCrypto.GeneratePrivateKey();
+        }
+        byte[] staticPub = WarpCrypto.X25519Dh(privKey);
+
+        byte[] peerPub;
+        try
+        {
+            string peerKeyStr = creds != null && !string.IsNullOrWhiteSpace(creds.PeerPublicKey)
+                ? creds.PeerPublicKey
+                : DefaultWarpPeerPubKey;
+            peerPub = Convert.FromBase64String(NormalizeBase64Key(peerKeyStr));
+            if (peerPub.Length != 32) peerPub = Convert.FromBase64String(DefaultWarpPeerPubKey);
+        }
+        catch
+        {
+            peerPub = Convert.FromBase64String(DefaultWarpPeerPubKey);
+        }
+
+        DisguiseKind disguise = preferredDisguise ?? (profile.PreferredDisguises.Length > 0 ? profile.PreferredDisguises[0] : DisguiseKind.Quic);
+        var results = new List<(string Endpoint, DisguiseKind Disguise, long RttMs)>();
+        var resultsLock = new object();
+        using var gate = new SemaphoreSlim(16);
+
+        var tasks = candidates.Take(34).Select(async cand =>
         {
             await gate.WaitAsync(token).ConfigureAwait(false);
             try
             {
-                long rtt = await ProbeCloudflareEdgeRttAsync(cand.Ip, cand.Port, token).ConfigureAwait(false);
+                long rtt = await WarpHandshakeScanner.ProbeEndpointAsync(
+                    cand.Ip, cand.Port, privKey, staticPub, peerPub, disguise, 1100, token).ConfigureAwait(false);
                 if (rtt > 0)
                 {
                     lock (resultsLock)
                     {
-                        results.Add(($"{cand.Ip}:{cand.Port}", rtt));
+                        results.Add(($"{cand.Ip}:{cand.Port}", disguise, rtt));
                     }
                 }
             }
@@ -240,7 +304,12 @@ public static class SmartTunnelService
 
         try { await Task.WhenAll(tasks).ConfigureAwait(false); } catch { }
 
-        return results.OrderBy(r => r.RttMs).Take(Math.Max(1, maxResults)).ToList();
+        var book = routeBook ?? new WarpRouteBook();
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return book.AttemptOrder(results, nowMs)
+            .Take(Math.Max(1, maxResults))
+            .Select(r => (r.Endpoint, r.RttMs))
+            .ToList();
     }
 
     public static string BuildWarpXrayConfigJson(
@@ -249,7 +318,8 @@ public static class SmartTunnelService
         WarpCredentials? inner,
         string? innerEndpoint,
         IspProfile profile,
-        int localSocksPort)
+        int localSocksPort,
+        DisguiseKind? disguise = null)
     {
         var inbound = new JsonObject
         {
@@ -264,8 +334,10 @@ public static class SmartTunnelService
             }
         };
 
+        DisguiseKind activeDisguise = disguise ?? (profile.PreferredDisguises.Length > 0 ? profile.PreferredDisguises[0] : DisguiseKind.Quic);
+        var noiseRules = PacketDisguise.BuildXrayNoises(activeDisguise);
         var noises = new JsonArray();
-        foreach (var nr in profile.WarpNoises)
+        foreach (var nr in noiseRules)
         {
             noises.Add(new JsonObject
             {
@@ -466,6 +538,13 @@ public static class SmartTunnelService
         CancellationToken token)
     {
         string lastError = "Smart tunnel could not connect.";
+        settings.RouteBookByIsp ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        settings.WarpEndpointsByIsp ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        var routeBook = WarpRouteBook.FromJson(
+            settings.RouteBookByIsp.TryGetValue(profile.Id, out string? savedBookJson) ? savedBookJson : null);
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
         var accA = TryLoadWarp(settings.WarpAccountAJson);
         var accB = TryLoadWarp(settings.WarpAccountBJson);
 
@@ -487,51 +566,93 @@ public static class SmartTunnelService
             }
         }
 
-        var endpoints = new List<string>();
-        if (settings.WarpEndpointsByIsp != null &&
-            settings.WarpEndpointsByIsp.TryGetValue(profile.Id, out string? savedEp) &&
-            !string.IsNullOrWhiteSpace(savedEp))
+        var candidateRoutes = new List<(string Endpoint, DisguiseKind Disguise)>();
+        var seenRoutes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        DisguiseKind primaryDisguise = profile.PreferredDisguises.Length > 0 ? profile.PreferredDisguises[0] : DisguiseKind.Quic;
+
+        foreach (var known in routeBook.KnownGood(nowMs))
         {
-            endpoints.Add(savedEp.Trim());
+            if (seenRoutes.Add($"{known.Endpoint}|{known.Disguise}"))
+            {
+                candidateRoutes.Add((known.Endpoint, known.Disguise));
+            }
+        }
+
+        if (settings.WarpEndpointsByIsp.TryGetValue(profile.Id, out string? savedEp) &&
+            !string.IsNullOrWhiteSpace(savedEp) &&
+            !savedEp.Contains("162.159.193.", StringComparison.Ordinal))
+        {
+            string ep = savedEp.Trim();
+            if (seenRoutes.Add($"{ep}|{primaryDisguise}"))
+            {
+                candidateRoutes.Add((ep, primaryDisguise));
+            }
         }
 
         if (accA != null)
         {
-            var scanned = await ScanCleanWarpEndpointsAsync(profile, 4, token).ConfigureAwait(false);
-            foreach (var (ep, _) in scanned)
+            var scanDisguises = profile.PreferredDisguises.Length >= 2
+                ? new[] { profile.PreferredDisguises[0], profile.PreferredDisguises[1] }
+                : new[] { primaryDisguise };
+
+            foreach (var d in scanDisguises)
             {
-                if (!endpoints.Contains(ep, StringComparer.OrdinalIgnoreCase))
+                var scanned = await ScanCleanWarpEndpointsAsync(profile, 4, token, accA, routeBook, d).ConfigureAwait(false);
+                foreach (var (ep, _) in scanned)
                 {
-                    endpoints.Add(ep);
+                    if (seenRoutes.Add($"{ep}|{d}"))
+                    {
+                        candidateRoutes.Add((ep, d));
+                    }
                 }
+                if (candidateRoutes.Count >= 4) break;
             }
-            if (endpoints.Count == 0)
+
+            if (candidateRoutes.Count == 0)
             {
-                endpoints.Add($"162.159.192.1:{profile.PreferredWarpPorts[0]}");
-                endpoints.Add($"188.114.96.1:{profile.PreferredWarpPorts[0]}");
+                foreach (string fallbackEp in WellKnownWarpEndpoints.Take(2))
+                {
+                    if (seenRoutes.Add($"{fallbackEp}|{primaryDisguise}"))
+                    {
+                        candidateRoutes.Add((fallbackEp, primaryDisguise));
+                    }
+                }
             }
         }
 
-        if (accA != null && profile.PreferWarpInWarp && accB != null && endpoints.Count >= 1)
+        (string Endpoint, DisguiseKind Disguise, string ModeLabel, long LatencyMs, string Config)? degraded = null;
+
+        if (accA != null && profile.PreferWarpInWarp && accB != null && candidateRoutes.Count >= 1)
         {
+            var outerRoute = candidateRoutes[0];
+            string innerEp = candidateRoutes.Count > 1 ? candidateRoutes[1].Endpoint : outerRoute.Endpoint;
             int tunnelPort = SocksRelayService.ReserveFreeLoopbackPort();
-            string outerEp = endpoints[0];
-            string innerEp = endpoints.Count > 1 ? endpoints[1] : outerEp;
-            string cfg = BuildWarpXrayConfigJson(accA, outerEp, accB, innerEp, profile, tunnelPort);
+            string cfg = BuildWarpXrayConfigJson(accA, outerRoute.Endpoint, accB, innerEp, profile, tunnelPort, outerRoute.Disguise);
             var (ok, err) = await runner.StartRawConfigAsync(coreDir, cfg, tunnelPort, token).ConfigureAwait(false);
             if (ok)
             {
-                long lat = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
-                if (lat > 0)
+                var (lat, tgOk) = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
+                if (lat > 0 && tgOk)
                 {
-                    settings.WarpEndpointsByIsp ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                    settings.WarpEndpointsByIsp[profile.Id] = outerEp;
+                    routeBook.RecordSuccess(outerRoute.Endpoint, outerRoute.Disguise, true, nowMs);
+                    settings.RouteBookByIsp[profile.Id] = routeBook.ToJson();
+                    settings.WarpEndpointsByIsp[profile.Id] = outerRoute.Endpoint;
                     return (true, tunnelPort, "WARP-in-WARP", lat, string.Empty);
                 }
-                lastError = "WARP-in-WARP probe failed";
+                if (lat > 0)
+                {
+                    routeBook.RecordSuccess(outerRoute.Endpoint, outerRoute.Disguise, false, nowMs);
+                    degraded = (outerRoute.Endpoint, outerRoute.Disguise, "WARP-in-WARP", lat, cfg);
+                }
+                else
+                {
+                    routeBook.RecordFailure(outerRoute.Endpoint, outerRoute.Disguise);
+                    lastError = "WARP-in-WARP probe failed";
+                }
             }
             else
             {
+                routeBook.RecordFailure(outerRoute.Endpoint, outerRoute.Disguise);
                 lastError = err;
             }
             runner.Stop();
@@ -539,30 +660,60 @@ public static class SmartTunnelService
 
         if (accA != null)
         {
-            foreach (string ep in endpoints.Take(3))
+            foreach (var cand in candidateRoutes.Take(4))
             {
                 token.ThrowIfCancellationRequested();
                 int tunnelPort = SocksRelayService.ReserveFreeLoopbackPort();
-                string cfg = BuildWarpXrayConfigJson(accA, ep, null, null, profile, tunnelPort);
+                string cfg = BuildWarpXrayConfigJson(accA, cand.Endpoint, null, null, profile, tunnelPort, cand.Disguise);
                 var (ok, err) = await runner.StartRawConfigAsync(coreDir, cfg, tunnelPort, token).ConfigureAwait(false);
                 if (ok)
                 {
-                    long lat = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
-                    if (lat > 0)
+                    var (lat, tgOk) = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
+                    if (lat > 0 && tgOk)
                     {
-                        settings.WarpEndpointsByIsp ??= new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                        settings.WarpEndpointsByIsp[profile.Id] = ep;
+                        routeBook.RecordSuccess(cand.Endpoint, cand.Disguise, true, nowMs);
+                        settings.RouteBookByIsp[profile.Id] = routeBook.ToJson();
+                        settings.WarpEndpointsByIsp[profile.Id] = cand.Endpoint;
                         return (true, tunnelPort, "WARP+Noise", lat, string.Empty);
                     }
-                    lastError = "WARP+Noise probe failed";
+                    if (lat > 0)
+                    {
+                        routeBook.RecordSuccess(cand.Endpoint, cand.Disguise, false, nowMs);
+                        degraded ??= (cand.Endpoint, cand.Disguise, "WARP+Noise", lat, cfg);
+                    }
+                    else
+                    {
+                        routeBook.RecordFailure(cand.Endpoint, cand.Disguise);
+                        lastError = "WARP+Noise probe failed";
+                    }
                 }
                 else
                 {
+                    routeBook.RecordFailure(cand.Endpoint, cand.Disguise);
                     lastError = err;
                 }
                 runner.Stop();
             }
         }
+
+        if (degraded != null && accA != null)
+        {
+            int tunnelPort = SocksRelayService.ReserveFreeLoopbackPort();
+            var dVal = degraded.Value;
+            string cfg = dVal.ModeLabel == "WARP-in-WARP" && accB != null
+                ? BuildWarpXrayConfigJson(accA, dVal.Endpoint, accB, dVal.Endpoint, profile, tunnelPort, dVal.Disguise)
+                : BuildWarpXrayConfigJson(accA, dVal.Endpoint, null, null, profile, tunnelPort, dVal.Disguise);
+            var (ok, _) = await runner.StartRawConfigAsync(coreDir, cfg, tunnelPort, token).ConfigureAwait(false);
+            if (ok)
+            {
+                settings.RouteBookByIsp[profile.Id] = routeBook.ToJson();
+                settings.WarpEndpointsByIsp[profile.Id] = dVal.Endpoint;
+                return (true, tunnelPort, dVal.ModeLabel, dVal.LatencyMs, string.Empty);
+            }
+            runner.Stop();
+        }
+
+        settings.RouteBookByIsp[profile.Id] = routeBook.ToJson();
 
         if (settings.PublicFallbackEnabled)
         {
@@ -575,7 +726,7 @@ public static class SmartTunnelService
                 var (ok, err) = await runner.StartAsync(coreDir, parsed, tunnelPort, token).ConfigureAwait(false);
                 if (ok)
                 {
-                    long lat = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
+                    var (lat, _) = await VerifyTunnelSocksAsync(tunnelPort, token).ConfigureAwait(false);
                     if (lat > 0)
                     {
                         return (true, tunnelPort, $"Fallback ({parsed.ProtocolLabel})", lat, string.Empty);
@@ -648,6 +799,120 @@ public static class SmartTunnelService
         }
     }
 
+    private static async Task<WarpCredentials?> TryRegisterV0iAsync(
+        string host,
+        (string PrivateKey, string PublicKey) keys,
+        int? bootstrapSocksPort,
+        CancellationToken token)
+    {
+        string regBody = JsonSerializer.Serialize(new
+        {
+            install_id = string.Empty,
+            tos = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffZ"),
+            key = keys.PublicKey,
+            fcm_token = string.Empty,
+            type = "ios",
+            locale = "en_US"
+        });
+
+        string? regResp = await SendJsonWithStrategiesAsync(
+            HttpMethod.Post,
+            $"https://{host}/v0i1909051800/reg",
+            regBody,
+            null,
+            "CloudflareWarp/1.0",
+            null,
+            bootstrapSocksPort,
+            token).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(regResp))
+        {
+            return null;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(regResp);
+            var root = doc.RootElement.TryGetProperty("result", out var resEl) ? resEl : doc.RootElement;
+            string id = root.TryGetProperty("id", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
+            string authToken = root.TryGetProperty("token", out var tokEl) ? tokEl.GetString() ?? string.Empty : string.Empty;
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(authToken))
+            {
+                return ParseWarpConfigResponse(regResp, keys.PrivateKey);
+            }
+
+            string patchResp = await SendJsonWithStrategiesAsync(
+                HttpMethod.Patch,
+                $"https://{host}/v0i1909051800/reg/{id}",
+                "{\"warp_enabled\":true}",
+                authToken,
+                "CloudflareWarp/1.0",
+                null,
+                bootstrapSocksPort,
+                token).ConfigureAwait(false) ?? string.Empty;
+
+            if (!string.IsNullOrWhiteSpace(patchResp))
+            {
+                var patched = ParseWarpConfigResponse(patchResp, keys.PrivateKey);
+                if (patched != null)
+                {
+                    return patched;
+                }
+            }
+
+            return ParseWarpConfigResponse(regResp, keys.PrivateKey);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static WarpCredentials? ParseWarpConfigResponse(string response, string privateKey)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(response);
+            var root = doc.RootElement.TryGetProperty("result", out var resEl) ? resEl : doc.RootElement;
+            var cfg = root.GetProperty("config");
+            string clientId = cfg.TryGetProperty("client_id", out var cidEl) ? cidEl.GetString() ?? string.Empty : string.Empty;
+            var addrs = cfg.GetProperty("interface").GetProperty("addresses");
+            string v4 = addrs.TryGetProperty("v4", out var v4El) ? v4El.GetString() ?? "172.16.0.2" : "172.16.0.2";
+            string v6 = addrs.TryGetProperty("v6", out var v6El) ? v6El.GetString() ?? "2606:4700:110:8a88::2" : "2606:4700:110:8a88::2";
+            string peerPub = DefaultWarpPeerPubKey;
+            if (cfg.TryGetProperty("peers", out var peersEl) && peersEl.GetArrayLength() > 0)
+            {
+                var p0 = peersEl[0];
+                if (p0.TryGetProperty("public_key", out var pkEl))
+                {
+                    peerPub = pkEl.GetString() ?? DefaultWarpPeerPubKey;
+                }
+            }
+
+            int[] reserved = [0, 0, 0];
+            if (clientId.Length > 0)
+            {
+                try
+                {
+                    byte[] rawCid = Convert.FromBase64String(clientId);
+                    if (rawCid.Length >= 3)
+                    {
+                        reserved = [rawCid[0], rawCid[1], rawCid[2]];
+                    }
+                }
+                catch
+                {
+                }
+            }
+
+            return new WarpCredentials(privateKey, v4, v6, reserved, peerPub);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     private static JsonObject BuildWireguardOutbound(string tag, WarpCredentials creds, string endpoint, string dialerProxy)
     {
         var reservedArr = new JsonArray();
@@ -682,34 +947,6 @@ public static class SmartTunnelService
         };
     }
 
-    private static async Task<long> ProbeCloudflareEdgeRttAsync(string ip, int port, CancellationToken token)
-    {
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cts.CancelAfter(850);
-        try
-        {
-            using var udp = new UdpClient();
-            udp.Client.ReceiveTimeout = 750;
-            var sw = Stopwatch.StartNew();
-            byte[] probe = new byte[148];
-            probe[0] = 0x01;
-            Random.Shared.NextBytes(probe.AsSpan(4));
-            await udp.SendAsync(probe, probe.Length, ip, port).ConfigureAwait(false);
-            var receiveTask = udp.ReceiveAsync(cts.Token).AsTask();
-            var completed = await Task.WhenAny(receiveTask, Task.Delay(700, cts.Token)).ConfigureAwait(false);
-            sw.Stop();
-            if (completed == receiveTask && receiveTask.IsCompletedSuccessfully)
-            {
-                return Math.Max(1, sw.ElapsedMilliseconds);
-            }
-        }
-        catch
-        {
-        }
-
-        return await ProbeTcpConnectRttAsync(ip, 443, 750, token).ConfigureAwait(false);
-    }
-
     private static async Task<long> ProbeTcpConnectRttAsync(string host, int port, int timeoutMs, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -728,10 +965,24 @@ public static class SmartTunnelService
         }
     }
 
-    private static async Task<long> VerifyTunnelSocksAsync(int socksPort, CancellationToken token)
+    private static async Task<(long LatencyMs, bool TelegramVerified)> VerifyTunnelSocksAsync(int socksPort, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
         cts.CancelAfter(TimeSpan.FromSeconds(7));
+
+        var mtprotoTask = TelegramMtprotoProbe.ProbeAnyDcViaSocks5Async(socksPort, 3500, cts.Token);
+        var httpsTask = ProbeTunnelHttpsAsync(socksPort, cts.Token);
+        await Task.WhenAll(mtprotoTask, httpsTask).ConfigureAwait(false);
+
+        long mtprotoMs = mtprotoTask.Result;
+        long httpsMs = httpsTask.Result;
+        bool tgVerified = mtprotoMs > 0;
+        long best = mtprotoMs > 0 ? mtprotoMs : httpsMs;
+        return (best, tgVerified);
+    }
+
+    private static async Task<long> ProbeTunnelHttpsAsync(int socksPort, CancellationToken token)
+    {
         try
         {
             using var client = new HttpClient(new SocketsHttpHandler
@@ -750,8 +1001,8 @@ public static class SmartTunnelService
                 {
                     var sw = Stopwatch.StartNew();
                     using var req = new HttpRequestMessage(HttpMethod.Get, url);
-                    req.Headers.Add("User-Agent", "Mozilla/5.0 Beshkan/0.3.0");
-                    using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token).ConfigureAwait(false);
+                    req.Headers.Add("User-Agent", "Mozilla/5.0 Beshkan/0.3.1");
+                    using var resp = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, token).ConfigureAwait(false);
                     sw.Stop();
                     if ((int)resp.StatusCode is >= 200 and < 500)
                     {
@@ -771,30 +1022,46 @@ public static class SmartTunnelService
 
     private static async Task<string?> GetWithOptionalProxyAsync(string url, int? socksPort, CancellationToken token)
     {
-        string? direct = await TryHttpGetAsync(url, null, token).ConfigureAwait(false);
+        string? direct = await TryHttpGetAsync(url, null, useSplit: false, token).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(direct)) return direct;
+
+        string? split = await TryHttpGetAsync(url, null, useSplit: true, token).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(split)) return split;
+
         if (socksPort is > 0)
         {
-            return await TryHttpGetAsync(url, socksPort, token).ConfigureAwait(false);
+            return await TryHttpGetAsync(url, socksPort, useSplit: false, token).ConfigureAwait(false);
         }
         return null;
     }
 
-    private static async Task<string?> TryHttpGetAsync(string url, int? socksPort, CancellationToken token)
+    private static async Task<string?> TryHttpGetAsync(string url, int? socksPort, bool useSplit, CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cts.CancelAfter(TimeSpan.FromSeconds(5.5));
+        cts.CancelAfter(TimeSpan.FromSeconds(6));
         try
         {
-            var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4) };
-            if (socksPort is > 0)
+            HttpClient client;
+            if (useSplit && socksPort == null)
             {
-                handler.Proxy = new WebProxy($"socks5://127.0.0.1:{socksPort.Value}");
-                handler.UseProxy = true;
+                client = SplitHelloHttp.CreateSplitHttpClient(TimeSpan.FromSeconds(4), TimeSpan.FromSeconds(5.5));
             }
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
-            client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.0");
-            return await client.GetStringAsync(url, cts.Token).ConfigureAwait(false);
+            else
+            {
+                var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4) };
+                if (socksPort is > 0)
+                {
+                    handler.Proxy = new WebProxy($"socks5://127.0.0.1:{socksPort.Value}");
+                    handler.UseProxy = true;
+                }
+                client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5) };
+            }
+
+            using (client)
+            {
+                client.DefaultRequestHeaders.UserAgent.ParseAdd("Beshkan/0.3.1");
+                return await client.GetStringAsync(url, cts.Token).ConfigureAwait(false);
+            }
         }
         catch
         {
@@ -802,39 +1069,79 @@ public static class SmartTunnelService
         }
     }
 
-    private static async Task<string?> PostWithOptionalProxyAsync(string url, string jsonBody, int? socksPort, CancellationToken token)
+    private static async Task<string?> SendJsonWithStrategiesAsync(
+        HttpMethod method,
+        string url,
+        string jsonBody,
+        string? bearerToken,
+        string userAgent,
+        string? cfClientVersion,
+        int? socksPort,
+        CancellationToken token)
     {
-        string? direct = await TryHttpPostAsync(url, jsonBody, null, token).ConfigureAwait(false);
+        string? direct = await TrySendJsonAsync(method, url, jsonBody, bearerToken, userAgent, cfClientVersion, null, useSplit: false, token).ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(direct)) return direct;
+
+        string? split = await TrySendJsonAsync(method, url, jsonBody, bearerToken, userAgent, cfClientVersion, null, useSplit: true, token).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(split)) return split;
+
         if (socksPort is > 0)
         {
-            return await TryHttpPostAsync(url, jsonBody, socksPort, token).ConfigureAwait(false);
+            return await TrySendJsonAsync(method, url, jsonBody, bearerToken, userAgent, cfClientVersion, socksPort, useSplit: false, token).ConfigureAwait(false);
         }
         return null;
     }
 
-    private static async Task<string?> TryHttpPostAsync(string url, string jsonBody, int? socksPort, CancellationToken token)
+    private static async Task<string?> TrySendJsonAsync(
+        HttpMethod method,
+        string url,
+        string jsonBody,
+        string? bearerToken,
+        string userAgent,
+        string? cfClientVersion,
+        int? socksPort,
+        bool useSplit,
+        CancellationToken token)
     {
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(token);
-        cts.CancelAfter(TimeSpan.FromSeconds(6));
+        cts.CancelAfter(TimeSpan.FromSeconds(7));
         try
         {
-            var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4.5) };
-            if (socksPort is > 0)
+            HttpClient client;
+            if (useSplit && socksPort == null)
             {
-                handler.Proxy = new WebProxy($"socks5://127.0.0.1:{socksPort.Value}");
-                handler.UseProxy = true;
+                client = SplitHelloHttp.CreateSplitHttpClient(TimeSpan.FromSeconds(4.5), TimeSpan.FromSeconds(6.5));
             }
-            using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5.5) };
-            using var req = new HttpRequestMessage(HttpMethod.Post, url)
+            else
+            {
+                var handler = new SocketsHttpHandler { ConnectTimeout = TimeSpan.FromSeconds(4.5) };
+                if (socksPort is > 0)
+                {
+                    handler.Proxy = new WebProxy($"socks5://127.0.0.1:{socksPort.Value}");
+                    handler.UseProxy = true;
+                }
+                client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(5.5) };
+            }
+
+            using (client)
+            using (var req = new HttpRequestMessage(method, url)
             {
                 Content = new StringContent(jsonBody, Encoding.UTF8, "application/json")
-            };
-            req.Headers.Add("User-Agent", "okhttp/3.12.1");
-            req.Headers.Add("CF-Client-Version", "a-6.11-2223");
-            using var resp = await client.SendAsync(req, cts.Token).ConfigureAwait(false);
-            if (!resp.IsSuccessStatusCode) return null;
-            return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            })
+            {
+                req.Headers.Add("User-Agent", userAgent);
+                if (!string.IsNullOrWhiteSpace(cfClientVersion))
+                {
+                    req.Headers.Add("CF-Client-Version", cfClientVersion);
+                }
+                if (!string.IsNullOrWhiteSpace(bearerToken))
+                {
+                    req.Headers.Add("Authorization", "Bearer " + bearerToken);
+                }
+                using var resp = await client.SendAsync(req, cts.Token).ConfigureAwait(false);
+                if (!resp.IsSuccessStatusCode) return null;
+                return await resp.Content.ReadAsStringAsync(cts.Token).ConfigureAwait(false);
+            }
         }
         catch
         {

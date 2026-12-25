@@ -67,7 +67,8 @@ class BeshkanStore(context: Context) {
                 publicFallbackEnabled = o.optBoolean("publicFallbackEnabled", true),
                 warpAccountAJson = o.optString("warpAccountAJson", ""),
                 warpAccountBJson = o.optString("warpAccountBJson", ""),
-                warpEndpointsByIsp = readStringMap(o.optJSONObject("warpEndpointsByIsp"))
+                warpEndpointsByIsp = readStringMap(o.optJSONObject("warpEndpointsByIsp")),
+                routeBookByIsp = readStringMap(o.optJSONObject("routeBookByIsp"))
             )
         } catch (_: Exception) {
             AppSettings()
@@ -108,6 +109,9 @@ class BeshkanStore(context: Context) {
             val epObj = JSONObject()
             settings.warpEndpointsByIsp.forEach { (k, v) -> epObj.put(k, v) }
             put("warpEndpointsByIsp", epObj)
+            val rbObj = JSONObject()
+            settings.routeBookByIsp.forEach { (k, v) -> rbObj.put(k, v) }
+            put("routeBookByIsp", rbObj)
         }
         prefs.edit().putString(KEY_SETTINGS, o.toString()).apply()
     }
