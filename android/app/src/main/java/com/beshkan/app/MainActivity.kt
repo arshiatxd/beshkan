@@ -1,0 +1,753 @@
+package com.beshkan.app
+
+import android.Manifest
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
+import android.net.Uri
+import android.net.VpnService
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import com.beshkan.app.data.BeshkanStore
+import com.beshkan.app.engine.DeviceAppScanner
+import com.beshkan.app.engine.ProfileSyncCodec
+import com.beshkan.app.engine.UpdateInfo
+import com.beshkan.app.engine.UpdateService
+import com.beshkan.app.model.AppSettings
+import com.beshkan.app.model.ConnectionPhase
+import com.beshkan.app.model.InstalledAppInfo
+import com.beshkan.app.model.ManagedAppEntry
+import com.beshkan.app.model.ThemePalette
+import com.beshkan.app.service.BeshkanVpnService
+import com.beshkan.app.ui.BeshkanStrings
+import com.beshkan.app.ui.components.BoltIcon
+import com.beshkan.app.ui.components.GlobeIcon
+import com.beshkan.app.ui.components.MoreDotsIcon
+import com.beshkan.app.ui.components.QrSyncOverlay
+import com.beshkan.app.ui.components.SearchIcon
+import com.beshkan.app.ui.components.SettingsIcon
+import com.beshkan.app.ui.screens.AddAppModalOverlay
+import com.beshkan.app.ui.screens.ConnectScreen
+import com.beshkan.app.ui.screens.ManagedAppListScreen
+import com.beshkan.app.ui.screens.PrivacyModalOverlay
+import com.beshkan.app.ui.screens.QuickSelectOverlay
+import com.beshkan.app.ui.screens.SettingsScreen
+import com.beshkan.app.ui.screens.UpdateModalOverlay
+import com.beshkan.app.ui.theme.BeshkanTheme
+import com.beshkan.app.ui.theme.LocalBeshkanColors
+import com.beshkan.app.ui.theme.LocalBeshkanFont
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.UUID
+
+class MainActivity : ComponentActivity() {
+    private lateinit var store: BeshkanStore
+    private lateinit var scanner: DeviceAppScanner
+    private val updateService = UpdateService(BuildConfig.VERSION_NAME)
+
+    private var onSettingsChangedCallback: ((AppSettings) -> Unit)? = null
+    private var onSyncStatusCallback: ((String, Boolean) -> Unit)? = null
+    private var onCameraPermissionCallback: ((Boolean) -> Unit)? = null
+    private var pendingExportJson: String = ""
+
+    private val vpnPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            startVpnConnect()
+        }
+    }
+
+    private val notifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { }
+
+    private val cameraPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        onCameraPermissionCallback?.invoke(granted)
+    }
+
+    private val exportJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri != null && pendingExportJson.isNotEmpty()) {
+            try {
+                contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(pendingExportJson.toByteArray(Charsets.UTF_8))
+                }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private val importJsonLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val text = contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }.orEmpty()
+                handleSyncImport(text)
+            } catch (_: Exception) {
+                onSyncStatusCallback?.invoke("Failed to read file", true)
+            }
+        }
+    }
+
+    private val pickQrImageLauncher = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                val bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+                val decoded = bitmap?.let { ProfileSyncCodec.decodeQrFromBitmap(it) }
+                if (decoded != null) {
+                    handleSyncImport(decoded)
+                } else {
+                    onSyncStatusCallback?.invoke("No valid QR code found in image", true)
+                }
+            } catch (_: Exception) {
+                onSyncStatusCallback?.invoke("Failed to decode QR image", true)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        store = BeshkanStore(this)
+        scanner = DeviceAppScanner(this)
+        UpdateService.cleanupStaleDownloads(this)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+
+        setContent {
+            val scope = rememberCoroutineScope()
+            var settings by remember { mutableStateOf(store.loadSettings()) }
+            var customGames by remember { mutableStateOf(store.loadCustomEntries(isSocial = false)) }
+            var customSocial by remember { mutableStateOf(store.loadCustomEntries(isSocial = true)) }
+            var games by remember { mutableStateOf<List<ManagedAppEntry>>(emptyList()) }
+            var socialApps by remember { mutableStateOf<List<ManagedAppEntry>>(emptyList()) }
+            var installedApps by remember { mutableStateOf<List<InstalledAppInfo>>(emptyList()) }
+
+            var activeTab by remember { mutableIntStateOf(0) }
+            var showMenu by remember { mutableStateOf(false) }
+            var showQuickGames by remember { mutableStateOf(false) }
+            var showQuickSocial by remember { mutableStateOf(false) }
+            var showAddGameModal by remember { mutableStateOf(false) }
+            var showAddSocialModal by remember { mutableStateOf(false) }
+            var showSyncModal by remember { mutableStateOf(false) }
+            var showPrivacyModal by remember { mutableStateOf(false) }
+
+            var gameScanStatus by remember { mutableStateOf("") }
+            var socialScanStatus by remember { mutableStateOf("") }
+            var settingsBanner by remember { mutableStateOf("") }
+            var syncStatus by remember { mutableStateOf("") }
+            var syncStatusErr by remember { mutableStateOf(false) }
+            var hasCamPerm by remember {
+                mutableStateOf(
+                    ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                )
+            }
+
+            var updateInfo by remember { mutableStateOf<UpdateInfo?>(null) }
+            var showUpdateModal by remember { mutableStateOf(false) }
+            var updateDownloading by remember { mutableStateOf(false) }
+            var updateProgress by remember { mutableStateOf(0f) }
+            var updateStatusText by remember { mutableStateOf("") }
+
+            val uiState by BeshkanVpnService.uiState.collectAsState()
+            val strings = remember(settings.language) { BeshkanStrings(settings.language.equals("en", ignoreCase = true)) }
+
+            fun applySettings(next: AppSettings) {
+                settings = next
+                store.saveSettings(next)
+                val p = ThemePalette.fromSettings(next)
+                window.statusBarColor = p.titleBar.toArgb()
+                window.navigationBarColor = p.sidebar.toArgb()
+                val lightStatus = ThemePalette.luminance(p.titleBar) > 0.5
+                val lightNav = ThemePalette.luminance(p.sidebar) > 0.5
+                val ctrl = WindowCompat.getInsetsController(window, window.decorView)
+                ctrl.isAppearanceLightStatusBars = lightStatus
+                ctrl.isAppearanceLightNavigationBars = lightNav
+            }
+
+            onSettingsChangedCallback = { updated -> applySettings(updated) }
+            onSyncStatusCallback = { msg, err -> syncStatus = msg; syncStatusErr = err }
+            onCameraPermissionCallback = { granted ->
+                hasCamPerm = granted
+                if (!granted) {
+                    syncStatus = strings.cameraDenied
+                    syncStatusErr = true
+                }
+            }
+
+            suspend fun rescanAll() {
+                val (g, s, all) = withContext(Dispatchers.IO) {
+                    Triple(
+                        scanner.scanGames(customGames),
+                        scanner.scanSocialApps(customSocial),
+                        scanner.listAllLaunchableApps()
+                    )
+                }
+                games = g
+                socialApps = s
+                installedApps = all
+            }
+
+            LaunchedEffect(Unit) {
+                applySettings(settings)
+                rescanAll()
+                val found = updateService.checkForUpdate()
+                if (found != null) {
+                    updateInfo = found
+                    showUpdateModal = true
+                }
+            }
+
+            val selectedGameIds = settings.selectedGameIds.toSet()
+            val selectedSocialIds = settings.selectedSocialIds.toSet()
+            val selectedGames = remember(games, selectedGameIds) { games.filter { selectedGameIds.contains(it.id) } }
+            val selectedSocial = remember(socialApps, selectedSocialIds) { socialApps.filter { selectedSocialIds.contains(it.id) } }
+
+            val customDomains = remember(customGames, customSocial) {
+                (customGames + customSocial).flatMap { it.domains }.distinct()
+            }
+            val syncProfile = remember(settings, customDomains) {
+                ProfileSyncCodec.fromSettings(settings, customDomains)
+            }
+            val exportCode = remember(syncProfile) { ProfileSyncCodec.encodeCompact(syncProfile) }
+            val exportQrBitmap = remember(exportCode, showSyncModal) {
+                if (showSyncModal) ProfileSyncCodec.generateQrBitmap(exportCode, 560) else null
+            }
+
+            BeshkanTheme(settings = settings) {
+                val colors = LocalBeshkanColors.current
+                val font = LocalBeshkanFont.current
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(colors.mainBg)
+                        .safeDrawingPadding()
+                ) {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(56.dp)
+                                .background(colors.titleBar)
+                                .padding(horizontal = 14.dp)
+                        ) {
+                            Image(
+                                painter = painterResource(R.drawable.beshkan_hand_logo),
+                                contentDescription = "Beshkan",
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(30.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = strings.appName,
+                                fontFamily = font,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 20.sp,
+                                color = colors.titleBarText,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Box {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .clickable { showMenu = true }
+                                ) {
+                                    MoreDotsIcon(color = colors.titleBarText, size = 22.dp)
+                                }
+                                DropdownMenu(
+                                    expanded = showMenu,
+                                    onDismissRequest = { showMenu = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(strings.syncSection, fontFamily = font) },
+                                        onClick = {
+                                            showMenu = false
+                                            syncStatus = ""
+                                            showSyncModal = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.diagnosticsBtn, fontFamily = font) },
+                                        onClick = {
+                                            showMenu = false
+                                            copyToClipboard("Beshkan Diagnostics", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
+                                            settingsBanner = strings.diagnosticsCopied
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.privacyBtn, fontFamily = font) },
+                                        onClick = {
+                                            showMenu = false
+                                            showPrivacyModal = true
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(strings.checkUpdateBtn, fontFamily = font) },
+                                        onClick = {
+                                            showMenu = false
+                                            scope.launch {
+                                                val found = updateService.checkForUpdate()
+                                                if (found != null) {
+                                                    updateInfo = found
+                                                    showUpdateModal = true
+                                                } else {
+                                                    settingsBanner = strings.upToDate
+                                                }
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                            when (activeTab) {
+                                0 -> ConnectScreen(
+                                    strings = strings,
+                                    uiState = uiState,
+                                    discordEnabled = settings.discordEnabled,
+                                    selectedGames = selectedGames,
+                                    selectedSocial = selectedSocial,
+                                    onToggleConnect = {
+                                        if (uiState.phase == ConnectionPhase.CONNECTED || uiState.phase == ConnectionPhase.CONNECTING) {
+                                            startService(Intent(this@MainActivity, BeshkanVpnService::class.java).apply {
+                                                action = BeshkanVpnService.ACTION_DISCONNECT
+                                            })
+                                        } else {
+                                            val prep = VpnService.prepare(this@MainActivity)
+                                            if (prep != null) vpnPermissionLauncher.launch(prep) else startVpnConnect()
+                                        }
+                                    },
+                                    onDiscordToggle = { applySettings(settings.copy(discordEnabled = it)) },
+                                    onOpenGamesSelector = { showQuickGames = true },
+                                    onOpenSocialSelector = { showQuickSocial = true }
+                                )
+                                1 -> ManagedAppListScreen(
+                                    strings = strings,
+                                    isSocial = false,
+                                    entries = games,
+                                    selectedIds = selectedGameIds,
+                                    scanStatus = gameScanStatus,
+                                    onToggleSelect = { id, sel ->
+                                        val next = if (sel) (settings.selectedGameIds + id).distinct() else settings.selectedGameIds.filter { it != id }
+                                        applySettings(settings.copy(selectedGameIds = next))
+                                    },
+                                    onSelectAll = {
+                                        applySettings(settings.copy(selectedGameIds = games.filter { it.isInstalled }.map { it.id }.ifEmpty { games.map { it.id } }))
+                                    },
+                                    onClearAll = { applySettings(settings.copy(selectedGameIds = emptyList())) },
+                                    onScan = {
+                                        scope.launch {
+                                            rescanAll()
+                                            val count = games.count { it.isInstalled }
+                                            gameScanStatus = "$count ${strings.gamesFound}"
+                                        }
+                                    },
+                                    onOpenAddModal = { showAddGameModal = true },
+                                    onDeleteCustom = { id ->
+                                        customGames = customGames.filter { it.id != id }
+                                        store.saveCustomEntries(customGames, isSocial = false)
+                                        applySettings(settings.copy(selectedGameIds = settings.selectedGameIds.filter { it != id }))
+                                        scope.launch { rescanAll() }
+                                    }
+                                )
+                                2 -> ManagedAppListScreen(
+                                    strings = strings,
+                                    isSocial = true,
+                                    entries = socialApps,
+                                    selectedIds = selectedSocialIds,
+                                    scanStatus = socialScanStatus,
+                                    onToggleSelect = { id, sel ->
+                                        val next = if (sel) (settings.selectedSocialIds + id).distinct() else settings.selectedSocialIds.filter { it != id }
+                                        applySettings(settings.copy(selectedSocialIds = next))
+                                    },
+                                    onSelectAll = { applySettings(settings.copy(selectedSocialIds = socialApps.map { it.id })) },
+                                    onClearAll = { applySettings(settings.copy(selectedSocialIds = emptyList())) },
+                                    onScan = {
+                                        scope.launch {
+                                            rescanAll()
+                                            val count = socialApps.count { it.isInstalled }
+                                            socialScanStatus = "$count ${strings.appsFound}"
+                                        }
+                                    },
+                                    onOpenAddModal = { showAddSocialModal = true },
+                                    onDeleteCustom = { id ->
+                                        customSocial = customSocial.filter { it.id != id }
+                                        store.saveCustomEntries(customSocial, isSocial = true)
+                                        applySettings(settings.copy(selectedSocialIds = settings.selectedSocialIds.filter { it != id }))
+                                        scope.launch { rescanAll() }
+                                    }
+                                )
+                                else -> SettingsScreen(
+                                    strings = strings,
+                                    settings = settings,
+                                    statusBanner = settingsBanner,
+                                    onUpdateSettings = { applySettings(it) },
+                                    onOpenSync = { syncStatus = ""; showSyncModal = true },
+                                    onOpenPrivacy = { showPrivacyModal = true },
+                                    onCopyDiagnostics = {
+                                        copyToClipboard("Beshkan Diagnostics", BeshkanVpnService.buildCurrentDiagnostics(BuildConfig.VERSION_NAME))
+                                        settingsBanner = strings.diagnosticsCopied
+                                    },
+                                    onCheckUpdate = {
+                                        scope.launch {
+                                            val found = updateService.checkForUpdate()
+                                            if (found != null) {
+                                                updateInfo = found
+                                                showUpdateModal = true
+                                            } else {
+                                                settingsBanner = strings.upToDate
+                                            }
+                                        }
+                                    }
+                                )
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceAround,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp)
+                                .background(colors.sidebar)
+                                .padding(horizontal = 6.dp)
+                        ) {
+                            BottomNavItem(strings.navConnect, activeTab == 0, { activeTab = 0 }) { c -> BoltIcon(c, 21.dp) }
+                            BottomNavItem(strings.navGames, activeTab == 1, { activeTab = 1 }) { c -> SearchIcon(c, 21.dp) }
+                            BottomNavItem(strings.navSocial, activeTab == 2, { activeTab = 2 }) { c -> GlobeIcon(c, 21.dp) }
+                            BottomNavItem(strings.navSettings, activeTab == 3, { activeTab = 3 }) { c -> SettingsIcon(c, 21.dp) }
+                        }
+                    }
+
+                    if (showQuickGames) {
+                        QuickSelectOverlay(
+                            strings = strings,
+                            title = strings.games,
+                            entries = games,
+                            selectedIds = selectedGameIds,
+                            onToggleSelect = { id, sel ->
+                                val next = if (sel) (settings.selectedGameIds + id).distinct() else settings.selectedGameIds.filter { it != id }
+                                applySettings(settings.copy(selectedGameIds = next))
+                            },
+                            onSelectAll = { applySettings(settings.copy(selectedGameIds = games.filter { it.isInstalled }.map { it.id }.ifEmpty { games.map { it.id } })) },
+                            onClearAll = { applySettings(settings.copy(selectedGameIds = emptyList())) },
+                            onDismiss = { showQuickGames = false }
+                        )
+                    }
+
+                    if (showQuickSocial) {
+                        QuickSelectOverlay(
+                            strings = strings,
+                            title = strings.socialApi,
+                            entries = socialApps,
+                            selectedIds = selectedSocialIds,
+                            onToggleSelect = { id, sel ->
+                                val next = if (sel) (settings.selectedSocialIds + id).distinct() else settings.selectedSocialIds.filter { it != id }
+                                applySettings(settings.copy(selectedSocialIds = next))
+                            },
+                            onSelectAll = { applySettings(settings.copy(selectedSocialIds = socialApps.map { it.id })) },
+                            onClearAll = { applySettings(settings.copy(selectedSocialIds = emptyList())) },
+                            onDismiss = { showQuickSocial = false }
+                        )
+                    }
+
+                    if (showAddGameModal) {
+                        AddAppModalOverlay(
+                            strings = strings,
+                            isSocial = false,
+                            installedApps = installedApps,
+                            onSmartDetect = { scanner.resolveSmartInput(it, isSocial = false) },
+                            onAddInstalled = { app ->
+                                val entry = ManagedAppEntry(
+                                    id = "cust-${UUID.randomUUID().toString().take(8)}",
+                                    name = app.label,
+                                    packageNames = listOf(app.packageName),
+                                    isInstalled = true,
+                                    isCustom = true,
+                                    isSocial = false,
+                                    routeAllAppTraffic = true,
+                                    iconKey = app.packageName,
+                                    detectedGameEngine = app.gameEngine
+                                )
+                                customGames = customGames + entry
+                                store.saveCustomEntries(customGames, isSocial = false)
+                                applySettings(settings.copy(selectedGameIds = (settings.selectedGameIds + entry.id).distinct()))
+                                scope.launch { rescanAll() }
+                            },
+                            onAddCustomDomain = { name, domains ->
+                                val entry = ManagedAppEntry(
+                                    id = "cust-${UUID.randomUUID().toString().take(8)}",
+                                    name = name,
+                                    domains = domains.mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct(),
+                                    isCustom = true,
+                                    isSocial = false
+                                )
+                                customGames = customGames + entry
+                                store.saveCustomEntries(customGames, isSocial = false)
+                                applySettings(settings.copy(selectedGameIds = (settings.selectedGameIds + entry.id).distinct()))
+                                scope.launch { rescanAll() }
+                            },
+                            onDismiss = { showAddGameModal = false }
+                        )
+                    }
+
+                    if (showAddSocialModal) {
+                        AddAppModalOverlay(
+                            strings = strings,
+                            isSocial = true,
+                            installedApps = installedApps,
+                            onSmartDetect = { scanner.resolveSmartInput(it, isSocial = true) },
+                            onAddInstalled = { app ->
+                                val entry = ManagedAppEntry(
+                                    id = "soc-${UUID.randomUUID().toString().take(8)}",
+                                    name = app.label,
+                                    packageNames = listOf(app.packageName),
+                                    isInstalled = true,
+                                    isCustom = true,
+                                    isSocial = true,
+                                    routeAllAppTraffic = true,
+                                    iconKey = app.packageName
+                                )
+                                customSocial = customSocial + entry
+                                store.saveCustomEntries(customSocial, isSocial = true)
+                                applySettings(settings.copy(selectedSocialIds = (settings.selectedSocialIds + entry.id).distinct()))
+                                scope.launch { rescanAll() }
+                            },
+                            onAddCustomDomain = { name, domains ->
+                                val entry = ManagedAppEntry(
+                                    id = "soc-${UUID.randomUUID().toString().take(8)}",
+                                    name = name,
+                                    domains = domains.mapNotNull { DeviceAppScanner.normalizeDomain(it) }.distinct(),
+                                    isCustom = true,
+                                    isSocial = true
+                                )
+                                customSocial = customSocial + entry
+                                store.saveCustomEntries(customSocial, isSocial = true)
+                                applySettings(settings.copy(selectedSocialIds = (settings.selectedSocialIds + entry.id).distinct()))
+                                scope.launch { rescanAll() }
+                            },
+                            onDismiss = { showAddSocialModal = false }
+                        )
+                    }
+
+                    if (showSyncModal) {
+                        QrSyncOverlay(
+                            strings = strings,
+                            exportCode = exportCode,
+                            exportQrBitmap = exportQrBitmap,
+                            statusMessage = syncStatus,
+                            statusIsError = syncStatusErr,
+                            hasCameraPermission = hasCamPerm,
+                            onRequestCameraPermission = { cameraPermissionLauncher.launch(Manifest.permission.CAMERA) },
+                            onCopyCode = {
+                                copyToClipboard("Beshkan Profile", exportCode)
+                                syncStatus = strings.syncCopied
+                                syncStatusErr = false
+                            },
+                            onSaveJson = {
+                                pendingExportJson = ProfileSyncCodec.toJson(syncProfile)
+                                exportJsonLauncher.launch("beshkan-profile.json")
+                            },
+                            onPickQrImage = { pickQrImageLauncher.launch("image/*") },
+                            onImportJson = { importJsonLauncher.launch(arrayOf("application/json", "text/plain")) },
+                            onApplyCode = { raw -> handleSyncImport(raw) },
+                            onDismiss = { showSyncModal = false }
+                        )
+                    }
+
+                    if (showPrivacyModal) {
+                        PrivacyModalOverlay(strings = strings, onDismiss = { showPrivacyModal = false })
+                    }
+
+                    val activeUpdate = updateInfo
+                    if (showUpdateModal && activeUpdate != null) {
+                        UpdateModalOverlay(
+                            strings = strings,
+                            info = activeUpdate,
+                            downloading = updateDownloading,
+                            progress = updateProgress,
+                            statusText = updateStatusText,
+                            onInstall = {
+                                if (!updateDownloading) {
+                                    updateDownloading = true
+                                    updateStatusText = "Downloading..."
+                                    scope.launch {
+                                        try {
+                                            val apk = updateService.downloadApk(this@MainActivity, activeUpdate) { p ->
+                                                updateProgress = p
+                                            }
+                                            updateDownloading = false
+                                            showUpdateModal = false
+                                            launchApkInstaller(apk)
+                                        } catch (e: Exception) {
+                                            updateDownloading = false
+                                            updateStatusText = e.message ?: "Download failed"
+                                        }
+                                    }
+                                }
+                            },
+                            onLater = {
+                                if (!updateDownloading) showUpdateModal = false
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleSyncImport(raw: String) {
+        val profile = ProfileSyncCodec.decode(raw)
+        if (profile == null) {
+            onSyncStatusCallback?.invoke("Invalid Beshkan sync code or JSON", true)
+            return
+        }
+        val current = store.loadSettings()
+        val updated = ProfileSyncCodec.applyToSettings(profile, current)
+        store.saveSettings(updated)
+        if (profile.customDomains.isNotEmpty()) {
+            val existing = store.loadCustomEntries(isSocial = false).toMutableList()
+            val existingDomains = existing.flatMap { it.domains }.toSet()
+            val newDomains = profile.customDomains.filter { !existingDomains.contains(it) }
+            if (newDomains.isNotEmpty()) {
+                existing.add(
+                    ManagedAppEntry(
+                        id = "sync-${UUID.randomUUID().toString().take(6)}",
+                        name = "Synced Domains",
+                        domains = newDomains,
+                        isCustom = true
+                    )
+                )
+                store.saveCustomEntries(existing, isSocial = false)
+            }
+        }
+        onSettingsChangedCallback?.invoke(updated)
+        val strings = BeshkanStrings(updated.language.equals("en", ignoreCase = true))
+        onSyncStatusCallback?.invoke(strings.syncApplied, false)
+    }
+
+    private fun startVpnConnect() {
+        val intent = Intent(this, BeshkanVpnService::class.java).apply {
+            action = BeshkanVpnService.ACTION_CONNECT
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(intent)
+        } else {
+            startService(intent)
+        }
+    }
+
+    private fun copyToClipboard(label: String, text: String) {
+        val cm = getSystemService(ClipboardManager::class.java)
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+    }
+
+    private fun launchApkInstaller(apkFile: File) {
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+}
+
+@Composable
+private fun BottomNavItem(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: @Composable (androidx.compose.ui.graphics.Color) -> Unit
+) {
+    val colors = LocalBeshkanColors.current
+    val font = LocalBeshkanFont.current
+    val tint = if (selected) colors.accent else colors.secondaryText
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .width(56.dp)
+                .height(32.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(if (selected) colors.navSelectedBg else androidx.compose.ui.graphics.Color.Transparent)
+        ) {
+            icon(tint)
+        }
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = label,
+            fontFamily = font,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = 11.5.sp,
+            color = tint
+        )
+    }
+}

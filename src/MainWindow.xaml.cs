@@ -1272,7 +1272,7 @@ public partial class MainWindow : Window
     {
         _trayIcon = new System.Windows.Forms.NotifyIcon
         {
-            Text = "Beshkan v0.2.0",
+            Text = "Beshkan v0.2.1",
             Icon = LoadTrayIcon(),
             Visible = true
         };

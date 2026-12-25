@@ -110,7 +110,7 @@
                                 <Ellipse x:Name="SidebarStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                                 <TextBlock x:Name="SidebarStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                             </StackPanel>
-                            <TextBlock Text="v0.2.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                            <TextBlock Text="v0.2.1" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                             <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                         </StackPanel>
                     </Grid>
@@ -572,14 +572,15 @@
 
                                     <Grid Margin="0,4,0,0">
                                         <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
                                             <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
-                                        <StackPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left">
-                                            <Button x:Name="PrivacyBtn" Style="{DynamicResource XpActionButtonStyle}" Content="امنیت و حریم خصوصی" Padding="14,6" Margin="0,0,8,0" Click="PrivacyBtn_Click"/>
-                                            <Button x:Name="CheckUpdateBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بررسی آپدیت" Padding="14,6" Click="CheckUpdateBtn_Click"/>
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,8,0"/>
+                                        <WrapPanel Grid.Column="0" Orientation="Horizontal" HorizontalAlignment="Left">
+                                            <Button x:Name="SyncMobileBtn" Style="{DynamicResource XpActionButtonStyle}" Content="همگام‌سازی موبایل" Padding="12,6" Margin="0,2,8,2" Click="SyncMobileBtn_Click"/>
+                                            <Button x:Name="PrivacyBtn" Style="{DynamicResource XpActionButtonStyle}" Content="امنیت و حریم خصوصی" Padding="12,6" Margin="0,2,8,2" Click="PrivacyBtn_Click"/>
+                                            <Button x:Name="CheckUpdateBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بررسی آپدیت" Padding="12,6" Margin="0,2,0,2" Click="CheckUpdateBtn_Click"/>
+                                        </WrapPanel>
+                                        <TextBlock Grid.Column="1" Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,8,0"/>
                                     </Grid>
                                 </StackPanel>
                             </ScrollViewer>
@@ -656,7 +657,7 @@
                                     <Ellipse x:Name="DrawerStatusLed" Width="8" Height="8" Fill="{DynamicResource StatusWarnBrush}" VerticalAlignment="Center"/>
                                     <TextBlock x:Name="DrawerStatusLabel" Text="آماده اتصال" FontFamily="{DynamicResource LalezarFont}" FontSize="13" Foreground="{DynamicResource PrimaryTextBrush}" VerticalAlignment="Center" Margin="6,0,0,0"/>
                                 </StackPanel>
-                                <TextBlock Text="v0.2.0" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                <TextBlock Text="v0.2.1" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,4,0,0"/>
                                 <TextBlock Text="© arshiatxd" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Foreground="{DynamicResource SecondaryTextBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
                             </StackPanel>
                         </Grid>
@@ -778,6 +779,38 @@
                         <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
                             <Button x:Name="ModalSaveBtn" Style="{DynamicResource XpActionButtonStyle}" Content="ذخیره" Padding="14,5" Margin="0,0,8,0" Click="ModalSaveBtn_Click"/>
                             <Button x:Name="ModalCancelBtn" Style="{DynamicResource XpActionButtonStyle}" Content="انصراف" Padding="12,5" Click="ModalCancelBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <Grid x:Name="SyncModal" Grid.Row="1" Panel.ZIndex="35" Background="#70000000" Visibility="Collapsed" MouseDown="ModalOverlay_MouseDown">
+                <Border x:Name="SyncModalCard" MaxWidth="460" MaxHeight="560" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="14" Background="{DynamicResource MainBackgroundBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="2" CornerRadius="6" Padding="14" FlowDirection="RightToLeft">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+                        <TextBlock x:Name="SyncTitleText" Grid.Row="0" Text="همگام‌سازی با نسخه اندروید (QR / JSON)" FontFamily="{DynamicResource LalezarFont}" FontSize="16" FontWeight="Normal" Foreground="{DynamicResource PrimaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                        <ScrollViewer Grid.Row="1" Style="{DynamicResource XpScrollViewerStyle}" VerticalScrollBarVisibility="Auto">
+                            <StackPanel Orientation="Vertical">
+                                <Border Background="White" BorderBrush="{DynamicResource ControlBorderBrush}" BorderThickness="1" CornerRadius="4" Padding="8" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                    <Image x:Name="SyncQrImage" Width="172" Height="172" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                                </Border>
+                                <WrapPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
+                                    <Button x:Name="SyncCopyCodeBtn" Style="{DynamicResource XpActionButtonStyle}" Content="کپی کد" Padding="10,4" Margin="3" Click="SyncCopyCodeBtn_Click"/>
+                                    <Button x:Name="SyncExportJsonBtn" Style="{DynamicResource XpActionButtonStyle}" Content="ذخیره JSON" Padding="10,4" Margin="3" Click="SyncExportJsonBtn_Click"/>
+                                    <Button x:Name="SyncImportJsonBtn" Style="{DynamicResource XpActionButtonStyle}" Content="وارد کردن JSON" Padding="10,4" Margin="3" Click="SyncImportJsonBtn_Click"/>
+                                </WrapPanel>
+                                <TextBlock x:Name="SyncPasteLabelText" Text="یا کد همگام‌سازی (BSK1:...) / JSON را از موبایل پیست کنید:" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource SecondaryTextBrush}" TextWrapping="Wrap" Margin="0,0,0,4"/>
+                                <TextBox x:Name="SyncImportCodeBox" Style="{DynamicResource XpTextBoxStyle}" FlowDirection="LeftToRight" FontFamily="{DynamicResource NumericFont}" FontSize="11" Height="56" AcceptsReturn="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                                <TextBlock x:Name="SyncStatusText" Text="" FontFamily="{DynamicResource LalezarFont}" FontSize="12" Foreground="{DynamicResource StatusOkBrush}" TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed"/>
+                            </StackPanel>
+                        </ScrollViewer>
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
+                            <Button x:Name="SyncApplyCodeBtn" Style="{DynamicResource XpActionButtonStyle}" Content="اعمال کد" Padding="14,5" Margin="0,0,8,0" Click="SyncApplyCodeBtn_Click"/>
+                            <Button x:Name="SyncCloseBtn" Style="{DynamicResource XpActionButtonStyle}" Content="بستن" Padding="14,5" Click="CloseSyncModal_Click"/>
                         </StackPanel>
                     </Grid>
                 </Border>

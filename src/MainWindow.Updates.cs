@@ -14,7 +14,7 @@ using Beshkan.Services;
 
 public partial class MainWindow
 {
-    private const string AppVersion = "0.2.0";
+    private const string AppVersion = "0.2.1";
 
     private UpdateService? _updateService;
     private UpdateInfo? _pendingUpdate;

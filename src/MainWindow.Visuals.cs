@@ -720,6 +720,11 @@ public partial class MainWindow : Window
             GameEditModal.Visibility = Visibility.Collapsed;
             e.Handled = true;
         }
+        else if (SyncModal.Visibility == Visibility.Visible)
+        {
+            SyncModal.Visibility = Visibility.Collapsed;
+            e.Handled = true;
+        }
         else if (PrivacyModal.Visibility == Visibility.Visible)
         {
             PrivacyModal.Visibility = Visibility.Collapsed;
@@ -2495,5 +2500,146 @@ public partial class MainWindow : Window
             StatusSubLabel.Text = _connectedWarningDetail;
             UpdateTrayState(T($"Beshkan - متصل با هشدار ({latencyMs} ms)", $"Beshkan - Warning ({latencyMs} ms)"), T("قطع اتصال", "Disconnect"));
         }
+    }
+
+    private string _lastExportSyncCode = string.Empty;
+
+    private void SyncMobileBtn_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var customEntries = _games.Concat(_socialApps).Where(x => x.IsCustom).ToList();
+            var profile = ProfileSyncService.FromSettings(_settings, customEntries);
+            _lastExportSyncCode = ProfileSyncService.EncodeCompact(profile);
+            SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
+            SyncStatusText.Visibility = Visibility.Collapsed;
+            SyncImportCodeBox.Text = string.Empty;
+        }
+        catch (Exception ex)
+        {
+            SyncStatusText.Foreground = (Brush)FindResource("StatusFailBrush");
+            SyncStatusText.Text = ex.Message;
+            SyncStatusText.Visibility = Visibility.Visible;
+        }
+        SyncModal.Visibility = Visibility.Visible;
+    }
+
+    private void CloseSyncModal_Click(object sender, RoutedEventArgs e)
+    {
+        SyncModal.Visibility = Visibility.Collapsed;
+    }
+
+    private void SyncCopyCodeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(_lastExportSyncCode))
+        {
+            return;
+        }
+        Clipboard.SetText(_lastExportSyncCode);
+        SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
+        SyncStatusText.Text = T("کد همگام‌سازی در کلیپ‌بورد کپی شد.", "Sync code copied to clipboard.");
+        SyncStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void SyncExportJsonBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new SaveFileDialog
+        {
+            FileName = "beshkan-profile.json",
+            Filter = "JSON Files (*.json)|*.json|All Files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+        var customEntries = _games.Concat(_socialApps).Where(x => x.IsCustom).ToList();
+        var profile = ProfileSyncService.FromSettings(_settings, customEntries);
+        File.WriteAllText(dlg.FileName, ProfileSyncService.ToJson(profile), new System.Text.UTF8Encoding(false));
+        SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
+        SyncStatusText.Text = T("فایل پروفایل ذخیره شد.", "Profile JSON saved.");
+        SyncStatusText.Visibility = Visibility.Visible;
+    }
+
+    private void SyncImportJsonBtn_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new OpenFileDialog
+        {
+            Filter = "JSON Files (*.json)|*.json|Text Files (*.txt)|*.txt|All Files (*.*)|*.*"
+        };
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+        ApplySyncPayload(File.ReadAllText(dlg.FileName, System.Text.Encoding.UTF8));
+    }
+
+    private void SyncApplyCodeBtn_Click(object sender, RoutedEventArgs e)
+    {
+        ApplySyncPayload(SyncImportCodeBox.Text);
+    }
+
+    private void ApplySyncPayload(string raw)
+    {
+        var profile = ProfileSyncService.Decode(raw);
+        if (profile == null)
+        {
+            SyncStatusText.Foreground = (Brush)FindResource("StatusFailBrush");
+            SyncStatusText.Text = T("کد یا فایل همگام‌سازی نامعتبر است.", "Invalid sync code or JSON.");
+            SyncStatusText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        ProfileSyncService.ApplyToSettings(profile, _settings);
+        SettingsStore.SaveSettings(_settings);
+
+        if (profile.CustomDomains.Count > 0)
+        {
+            var existing = new HashSet<string>(_games.SelectMany(g => g.Domains), StringComparer.OrdinalIgnoreCase);
+            var added = profile.CustomDomains
+                .Select(DomainListBuilder.NormalizeDomain)
+                .Where(d => d != null && existing.Add(d))
+                .Cast<string>()
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
+            if (added.Count > 0)
+            {
+                _games.Add(new GameEntry
+                {
+                    Id = $"sync-{Guid.NewGuid().ToString("N")[..6]}",
+                    Name = "Synced Domains",
+                    Domains = added,
+                    IsCustom = true
+                });
+                SettingsStore.SaveGames(_games);
+            }
+        }
+
+        ThemeManager.ApplyTheme(Application.Current.Resources, _settings);
+        if (ThemePalette.TryParseHex(_settings.HandSkinHex, out var skin))
+        {
+            HandControl.SkinColor = skin;
+        }
+        DiscordToggle.IsChecked = _settings.DiscordEnabled;
+        SoundEnabledCheckBox.IsChecked = _settings.SoundEnabled;
+        _suppressThemeModeEvent = true;
+        ThemeLightRadio.IsChecked = _settings.ThemeMode == BeshkanThemeMode.Light;
+        ThemeDarkRadio.IsChecked = _settings.ThemeMode == BeshkanThemeMode.Dark;
+        ThemeCustomRadio.IsChecked = _settings.ThemeMode == BeshkanThemeMode.Custom;
+        _suppressThemeModeEvent = false;
+        PopulateFontFamilyCombo();
+        SyncLanguageAndFontControls();
+        ApplyLanguage(refreshLists: true);
+        UpdatePresetSelectionHighlight();
+        SyncColorWheelToActiveSlot();
+        UpdateResponsiveLayout();
+
+        var customEntries = _games.Concat(_socialApps).Where(x => x.IsCustom).ToList();
+        var updatedProfile = ProfileSyncService.FromSettings(_settings, customEntries);
+        _lastExportSyncCode = ProfileSyncService.EncodeCompact(updatedProfile);
+        SyncQrImage.Source = QrCodeEncoder.RenderBitmap(_lastExportSyncCode, scale: 6, quietZone: 3);
+
+        SyncStatusText.Foreground = (Brush)FindResource("StatusOkBrush");
+        SyncStatusText.Text = T("تنظیمات با موفقیت همگام‌سازی شد!", "Settings synced successfully!");
+        SyncStatusText.Visibility = Visibility.Visible;
     }
 }

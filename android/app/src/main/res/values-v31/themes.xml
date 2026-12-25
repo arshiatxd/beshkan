@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.Beshkan" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#ECE9D8</item>
+        <item name="android:statusBarColor">#0054E3</item>
+        <item name="android:navigationBarColor">#D3E5FA</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">#0054E3</item>
+    </style>
+</resources>

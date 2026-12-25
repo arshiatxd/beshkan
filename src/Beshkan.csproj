@@ -9,9 +9,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
-    <Version>0.2.0</Version>
-    <AssemblyVersion>0.2.0.0</AssemblyVersion>
-    <FileVersion>0.2.0.0</FileVersion>
+    <Version>0.2.1</Version>
+    <AssemblyVersion>0.2.1.0</AssemblyVersion>
+    <FileVersion>0.2.1.0</FileVersion>
     <Product>Beshkan</Product>
     <Company>arshiatxd</Company>
     <Authors>arshiatxd</Authors>
@@ -19,7 +19,7 @@
     <Description>Iran-Focused Discord and Game DPI Bypass Client</Description>
     <DebugType>none</DebugType>
     <DebugSymbols>false</DebugSymbols>
-    <DefaultItemExcludes>$(DefaultItemExcludes);github\**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);github\**;android\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

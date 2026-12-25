@@ -541,8 +541,19 @@ public partial class MainWindow
         if (BehaviorGroupBox != null) BehaviorGroupBox.Header = T("تنظیمات اجرایی", "Behavior");
         if (MinimizeToTrayCheckBox != null) MinimizeToTrayCheckBox.Content = T("کوچک‌سازی در System Tray (جعبه ابزار اعلانات)", "Minimize to System Tray");
         if (SoundEnabledCheckBox != null) SoundEnabledCheckBox.Content = T("پخش صدای بشکن هنگام اتصال موفق", "Play snap sound on connect");
+        if (SyncMobileBtn != null) SyncMobileBtn.Content = T("همگام‌سازی موبایل", "Mobile Sync");
         if (PrivacyBtn != null) PrivacyBtn.Content = T("امنیت و حریم خصوصی", "Privacy & Security");
         if (CheckUpdateBtn != null) CheckUpdateBtn.Content = T("بررسی آپدیت", "Check Updates");
+        if (SyncModalCard != null) SyncModalCard.FlowDirection = dir;
+        if (SyncTitleText != null) SyncTitleText.Text = T("همگام‌سازی با نسخه اندروید (QR / JSON)", "Sync with Android (QR / JSON)");
+        if (SyncCopyCodeBtn != null) SyncCopyCodeBtn.Content = T("کپی کد", "Copy Code");
+        if (SyncExportJsonBtn != null) SyncExportJsonBtn.Content = T("ذخیره JSON", "Save JSON");
+        if (SyncImportJsonBtn != null) SyncImportJsonBtn.Content = T("وارد کردن JSON", "Import JSON");
+        if (SyncPasteLabelText != null) SyncPasteLabelText.Text = T(
+            "یا کد همگام‌سازی (BSK1:...) / JSON را از موبایل پیست کنید:",
+            "Or paste a BSK1:... sync code / JSON from Android:");
+        if (SyncApplyCodeBtn != null) SyncApplyCodeBtn.Content = T("اعمال کد", "Apply Code");
+        if (SyncCloseBtn != null) SyncCloseBtn.Content = T("بستن", "Close");
 
         if (QuickSelectCard != null) QuickSelectCard.FlowDirection = dir;
         if (QuickSelectSearchBox != null) QuickSelectSearchBox.FlowDirection = dir;

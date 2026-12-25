@@ -10,6 +10,15 @@ src/obj/
 src/Core/active-list.txt
 releases/*.exe
 releases/*.zip
+releases/*.apk
+android/.gradle/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/.idea/
+android/local.properties
+android/keystore/
+android/keystore.properties
 .vs/
 .vscode/
 Thumbs.db
